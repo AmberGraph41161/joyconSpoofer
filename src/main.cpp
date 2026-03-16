@@ -5,8 +5,15 @@
 #include <fstream>
 #include <random>
 #include <filesystem>
+#include <cstdlib>
+#include <thread>
+#include <signal.h>
 
 #include <unistd.h>
+
+#include <bluetooth/bluetooth.h>
+#include <bluetooth/hci.h>
+#include <bluetooth/hci_lib.h>
 
 #include <sdbus-c++/sdbus-c++.h>
 
@@ -15,8 +22,8 @@ class BluezProfile
 public:
 	BluezProfile()
 	{
-		std::unique_ptr<sdbus::IConnection> systemBusConnection = sdbus::createSystemBusConnection();
-		std::unique_ptr<sdbus::IObject> bluezProfile = sdbus::createObject(*systemBusConnection, bluezProfileObjectPath);
+		systemBusConnection = sdbus::createSystemBusConnection();
+		bluezProfile = sdbus::createObject(*systemBusConnection, bluezProfileObjectPath);
 		bluezProfile->addVTable
 		(
 			sdbus::registerMethod("Release").implementedAs
@@ -123,8 +130,8 @@ public:
 		std::random_device randomDevice;
 		std::mt19937 mt(randomDevice());
 		std::uniform_int_distribution<int> oneOrTwo(1, 2);
-		std::uniform_int_distribution<int> nums('0', '9');
-		std::uniform_int_distribution<int> chars('a', 'z');
+		std::uniform_int_distribution<char> nums('0', '9');
+		std::uniform_int_distribution<char> chars('a', 'z');
 
 		std::string returnString = "";
 		for(int x = 0; x < 8; ++x)
@@ -150,7 +157,9 @@ public:
 	}
 
 private:
+	std::unique_ptr<sdbus::IConnection> systemBusConnection;
 	std::string name = "spoofer";
+	std::unique_ptr<sdbus::IObject> bluezProfile;
 	sdbus::InterfaceName bluezProfileInterfaceName{"org.bluez.Profile1"};
 	sdbus::ObjectPath bluezProfileObjectPath{"/org/bluez/spooferProfile"};
 	std::map<std::string, sdbus::Variant> options =
@@ -160,14 +169,35 @@ private:
 		{ "Role", sdbus::Variant{"server"} },
 		//{ "Channel", sdbus::Variant{uint16_t{0}} },
 		//{ "PSM", sdbus::Variant{uint16_t{0}} },
-		{ "RequireAuthentication", sdbus::Variant{false} },
-		{ "RequireAuthorization", sdbus::Variant{false} },
-		{ "AutoConnect", sdbus::Variant{false} },
+		{ "RequireAuthentication", sdbus::Variant{true} },
+		{ "RequireAuthorization", sdbus::Variant{true} },
+		//{ "AutoConnect", sdbus::Variant{false} },
 		{ "ServiceRecord", sdbus::Variant{getServiceRecord()} },
 		//{ "Version", sdbus::Variant{uint16_t{0}} },
 		//{ "Features", sdbus::Variant{uint16_t{0}} },
 	};
 };
+
+bool setBluetoothClassOfDevice(uint32_t classOfDevice)
+{
+	int deviceId = hci_get_route(NULL);
+	int deviceSocket = hci_open_dev(deviceId);
+	if(deviceId < 0 || deviceSocket < 0)
+	{
+		std::println(stderr, "failed to open HCI device to set classOfDevice");
+		return false;
+	}
+
+	if(hci_write_class_of_dev(deviceSocket, classOfDevice, 1000) < 0)
+	{
+		std::println(stderr, "failed to set HCI device to device class {}", classOfDevice);
+		close(deviceSocket);
+		return false;
+	}
+
+	close(deviceSocket);
+	return true;
+}
 
 void printSdbusError(sdbus::Error& error)
 {
@@ -178,8 +208,21 @@ void printSdbusError(sdbus::Error& error)
 	std::println(stderr, "what: {}", error.what());
 }
 
+void signalHandle(int sig)
+{
+	std::println("type \"quit\" or \"exit\" to exit gracefully!");
+}
+
 int main()
 {
+	if(geteuid() != 0)
+	{
+		std::println(stderr, "[joyconSpoofer] must be run as root!");
+		exit(EXIT_FAILURE);
+	}
+
+	signal(SIGINT, signalHandle);
+
 	std::unique_ptr<sdbus::IConnection> systemBusConnection = sdbus::createSystemBusConnection();
 
 	sdbus::ServiceName bluezGenericServiceName{"org.bluez"};
@@ -196,53 +239,51 @@ int main()
 
 	try
 	{
-		bluezAdapterProxy->setProperty("Powered").onInterface(bluezAdapterInterfaceName).toValue(true);
-		std::println("bluetooth power on");
+		bluezAdapterProxy->setProperty("Powered").onInterface(bluezAdapterInterfaceName).toValue(false);
+		std::println("[joyconSpoofer] bluetooth power off");
 	} catch(sdbus::Error& error)
 	{
-		std::println("failed to bluetooth power on");
+		printSdbusError(error);
+	}
+
+	try
+	{
+		bluezAdapterProxy->setProperty("Powered").onInterface(bluezAdapterInterfaceName).toValue(true);
+		std::println("[joyconSpoofer] bluetooth power on");
+	} catch(sdbus::Error& error)
+	{
+		std::println("[joyconSpoofer] failed to bluetooth power on");
 		printSdbusError(error);
 	}
 
 	try
 	{
 		bluezAdapterProxy->setProperty("Discoverable").onInterface(bluezAdapterInterfaceName).toValue(true);
-		std::println("bluetooth discoverable on");
+		std::println("[joyconSpoofer] bluetooth discoverable on");
 	} catch(sdbus::Error& error)
 	{
-		std::println("failed to bluetooth discoverable on");
+		std::println("[joyconSpoofer] failed to bluetooth discoverable on");
 		printSdbusError(error);
 	}
 
 	try
 	{
 		bluezAdapterProxy->setProperty("Pairable").onInterface(bluezAdapterInterfaceName).toValue(true);
-		std::println("bluetooth pariable on");
+		std::println("[joyconSpoofer] bluetooth pariable on");
 	} catch(sdbus::Error& error)
 	{
-		std::println("failed to bluetooth pariable on");
+		std::println("[joyconSpoofer] failed to bluetooth pariable on");
 		printSdbusError(error);
 	}
 
 	try
 	{
 		bluezAdapterProxy->setProperty("Alias").onInterface(bluezAdapterInterfaceName).toValue(bluezProfile.getName());
-		std::println("bluetooth alias \"{}\"", bluezProfile.getName());
+		std::println("[joyconSpoofer] bluetooth alias \"{}\"", bluezProfile.getName());
 	} catch(sdbus::Error& error)
 	{
-		std::println("failed to bluetooth alias \"{}\"", bluezProfile.getName());
+		std::println("[joyconSpoofer] failed to bluetooth alias \"{}\"", bluezProfile.getName());
 		printSdbusError(error);
-	}
-
-	if(std::system("btmgmt class 0x05 0x2") == 0) //gamepad/joystick
-	//if(std::system("btmgmt class 0x04 0x8") == 0) //audio/caraudio
-	//if(std::system("btmgmt class 0x04 0x6") == 0) //audio/headphones
-	//if(std::system("btmgmt class 0x04 0x2") == 0) //audio/hands-free
-	{
-		std::println("bluetooth device class change to Gamepad/Joystick");
-	} else
-	{
-		std::println(stderr, "failed to bluetooth device class change to Gamepad/Joystick");
 	}
 
 	try
@@ -255,9 +296,20 @@ int main()
 		printSdbusError(error);
 	}
 
+	//"https://github.com/mart1nro/joycontrol/issues/8"
+	std::this_thread::sleep_for(std::chrono::seconds(1)); //hack. Wait, otherwise other dbus class reset device class
+	if(setBluetoothClassOfDevice(0x002508))
+	{
+		std::println("[joyconSpoofer] bluetooth device class change to Gamepad/Joystick");
+	} else
+	{
+		std::println(stderr, "[joyconSpoofer] failed to bluetooth device class change to Gamepad/Joystick");
+	}
+
 	systemBusConnection->enterEventLoopAsync();
 	std::string getlineString;
-	std::print("spoofer > ");
+	std::println("type \"quit\" or \"exit\" to safely exit program");
+	std::print("[joyconSpoofer] > ");
 	while(std::getline(std::cin, getlineString))
 	{
 		if
@@ -266,14 +318,19 @@ int main()
 			getlineString.find("exit") != std::string::npos
 		)
 		{
-			std::println("exiting...");
+			std::println("[joyconSpoofer] exiting...");
 			systemBusConnection->leaveEventLoop();
 			break;
+		} else if(getlineString.find("help") != std::string::npos)
+		{
+			std::println();
+			std::println("type \"quit\" or \"exit\" to safely exit program");
+			std::print("[joyconSpoofer] > ");
 		} else
 		{
-			std::println("unkown command");
+			std::println("uknown command");
 		}
-		std::print("spoofer > ");
+		std::print("[joyconSpoofer] > ");
 	}
 
 	try
@@ -286,14 +343,43 @@ int main()
 		printSdbusError(error);
 	}
 
-	bluezAdapterProxy->setProperty("Alias").onInterface(bluezAdapterInterfaceName).toValue("");
-	std::println("bluetooth alias reset");
-	bluezAdapterProxy->setProperty("Discoverable").onInterface(bluezAdapterInterfaceName).toValue(false);
-	std::println("bluetooth discoverable off");
-	bluezAdapterProxy->setProperty("Pairable").onInterface(bluezAdapterInterfaceName).toValue(false);
-	std::println("bluetooth pairable off");
-	bluezAdapterProxy->setProperty("Powered").onInterface(bluezAdapterInterfaceName).toValue(false);
-	std::println("bluetooth power off");
-	std::println("done.");
+	try
+	{
+		bluezAdapterProxy->setProperty("Alias").onInterface(bluezAdapterInterfaceName).toValue("");
+		std::println("[joyconSpoofer] bluetooth alias reset");
+	} catch(sdbus::Error& error)
+	{
+		std::println("[joyconSpoofer] failed to bluetooth alias reset");
+		printSdbusError(error);
+	}
+	try
+	{
+		bluezAdapterProxy->setProperty("Discoverable").onInterface(bluezAdapterInterfaceName).toValue(false);
+		std::println("[joyconSpoofer] bluetooth discoverable off");
+	} catch(sdbus::Error& error)
+	{
+		std::println("[joyconSpoofer] failed to bluetooth discoverable off");
+		printSdbusError(error);
+	}
+	try
+	{
+		bluezAdapterProxy->setProperty("Pairable").onInterface(bluezAdapterInterfaceName).toValue(false);
+		std::println("[joyconSpoofer] bluetooth pairable off");
+	} catch(sdbus::Error& error)
+	{
+		std::println("[joyconSpoofer] failed to bluetooth pairable off");
+		printSdbusError(error);
+	}
+	try
+	{
+		bluezAdapterProxy->setProperty("Powered").onInterface(bluezAdapterInterfaceName).toValue(false);
+		std::println("[joyconSpoofer] bluetooth power off");
+	} catch(sdbus::Error& error)
+	{
+		std::println("[joyconSpoofer] failed to bluetooth power off");
+		printSdbusError(error);
+	}
+
+	std::println("[joyconSpoofer] done.");
 	return 0;
 }
