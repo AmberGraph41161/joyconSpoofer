@@ -20,17 +20,16 @@
 class BluezProfile
 {
 public:
-	BluezProfile()
+	BluezProfile(sdbus::IConnection& systemBusConnection)
 	{
-		systemBusConnection = sdbus::createSystemBusConnection();
-		bluezProfile = sdbus::createObject(*systemBusConnection, bluezProfileObjectPath);
+		bluezProfile = sdbus::createObject(systemBusConnection, bluezProfileObjectPath);
 		bluezProfile->addVTable
 		(
 			sdbus::registerMethod("Release").implementedAs
 			(
 				[]()
 				{
-					std::println("Release called!");
+					std::println("BluezProfile Release called");
 				}
 			),
 			sdbus::registerMethod("NewConnection").withInputParamNames("device", "fd", "fd_properties").implementedAs
@@ -125,8 +124,6 @@ public:
 
 	std::string getRandomUUID()
 	{
-		//"00001124-0000-1000-8000-00805f9b34fb"
-		// 12345678 1234 1234 1234 123456789012
 		std::random_device randomDevice;
 		std::mt19937 mt(randomDevice());
 		std::uniform_int_distribution<int> oneOrTwo(1, 2);
@@ -157,11 +154,10 @@ public:
 	}
 
 private:
-	std::unique_ptr<sdbus::IConnection> systemBusConnection;
-	std::string name = "spoofer";
+	std::string name = "Joy-Con (L)"; //{ "Joy-Con (L)", 0x01 }, { "Joy-Con (R)", 0x02 }, { "Pro Controller", 0x03 }
 	std::unique_ptr<sdbus::IObject> bluezProfile;
 	sdbus::InterfaceName bluezProfileInterfaceName{"org.bluez.Profile1"};
-	sdbus::ObjectPath bluezProfileObjectPath{"/org/bluez/spooferProfile"};
+	sdbus::ObjectPath bluezProfileObjectPath{"/org/bluez/joyconSpooferProfile"};
 	std::map<std::string, sdbus::Variant> options =
 	{
 		{ "Name", sdbus::Variant{name} },
@@ -169,13 +165,139 @@ private:
 		{ "Role", sdbus::Variant{"server"} },
 		//{ "Channel", sdbus::Variant{uint16_t{0}} },
 		//{ "PSM", sdbus::Variant{uint16_t{0}} },
-		{ "RequireAuthentication", sdbus::Variant{true} },
-		{ "RequireAuthorization", sdbus::Variant{true} },
+		{ "RequireAuthentication", sdbus::Variant{false} },
+		{ "RequireAuthorization", sdbus::Variant{false} },
 		//{ "AutoConnect", sdbus::Variant{false} },
 		{ "ServiceRecord", sdbus::Variant{getServiceRecord()} },
 		//{ "Version", sdbus::Variant{uint16_t{0}} },
 		//{ "Features", sdbus::Variant{uint16_t{0}} },
 	};
+};
+
+class BluezAgent
+{
+public:
+	BluezAgent(sdbus::IConnection& systemBusConnection)
+	{
+		bluezAgent = sdbus::createObject(systemBusConnection, bluezAgentObjectPath);
+		bluezAgent->addVTable
+		(
+			sdbus::registerMethod("Release").implementedAs
+			(
+				[]()
+				{
+					std::println("BluezAgent Released called");
+				}
+			),
+			sdbus::registerMethod("RequestPinCode").withInputParamNames("device").withOutputParamNames("pincode").implementedAs
+			(
+				[](sdbus::ObjectPath device)
+				{
+					std::random_device randomDevice;
+					std::mt19937 mt(randomDevice());
+					std::uniform_int_distribution<int> oneTwoThree(1, 3);
+					std::uniform_int_distribution<char> lowerChars('a', 'z');
+					std::uniform_int_distribution<char> upperChars('A', 'Z');
+					std::uniform_int_distribution<char> ints('0', '9');
+
+					std::string returnString = "";
+					for(int x = 0; x < 16; ++x)
+					{
+						switch(oneTwoThree(mt))
+						{
+							case 1:
+								returnString += lowerChars(mt);
+							break;
+							case 2:
+								returnString += upperChars(mt);
+							break;
+							case 3:
+								returnString += ints(mt);
+							break;
+						}
+					}
+
+					std::println("RequestPincCode: {}", returnString);
+					return returnString;
+				}
+			),
+			sdbus::registerMethod("DisplayPinCode").withInputParamNames("device", "pincode").implementedAs
+			(
+				[](sdbus::ObjectPath device, std::string pincode)
+				{
+					std::println("DisplayPinCode: {}", pincode);
+				}
+			),
+			sdbus::registerMethod("RequestPasskey").withInputParamNames("device").withOutputParamNames("passkey").implementedAs
+			(
+				[](sdbus::ObjectPath device)
+				{
+					std::random_device randomDevice;
+					std::mt19937 mt(randomDevice());
+					std::uniform_int_distribution<uint32_t> dist(0, 999999);
+					uint32_t ret = dist(mt);
+					std::println("RequestPasskey: {:06}", ret);
+					return ret;
+				}
+			),
+			sdbus::registerMethod("DisplayPasskey").withInputParamNames("device", "passkey", "entered").implementedAs
+			(
+				[](sdbus::ObjectPath device, uint32_t passkey, uint16_t entered)
+				{
+					std::println("DisplayPassKey called");
+					std::println("passkey: {:06}", passkey);
+					std::println("entered: {:06}", entered);
+				}
+			),
+			sdbus::registerMethod("RequestConfirmation").withInputParamNames("device", "passkey").implementedAs
+			(
+				[](sdbus::ObjectPath device, uint32_t passkey)
+				{
+					std::println("RequestConfirmation: {:06}", passkey);
+				}
+			),
+			sdbus::registerMethod("RequestAuthorization").withInputParamNames("device").implementedAs
+			(
+				[](sdbus::ObjectPath device)
+				{
+					std::println("RequestAuthorization auto accepting");
+				}
+			),
+			sdbus::registerMethod("AuthorizeService").withInputParamNames("device", "uuid").implementedAs
+			(
+				[](sdbus::ObjectPath device, std::string uuid)
+				{
+					std::println("AuthorizeService auto accepting: {}", uuid);
+				}
+			),
+			sdbus::registerMethod("Cancel").implementedAs
+			(
+				[]()
+				{
+					std::println("Cancel called");
+				}
+			)
+		).forInterface(bluezAgentInterfaceName);
+	}
+
+	sdbus::ObjectPath getObjectPath()
+	{
+		return bluezAgentObjectPath;
+	}
+
+	std::string getCapability()
+	{
+		//return "DisplayOnly";
+		//return "DisplayYesNo";
+		//return "KeyboardOnly";
+		//return "NoInputNoOutput";
+		return "KeyboardDisplay";
+	}
+
+private:
+	std::unique_ptr<sdbus::IObject> bluezAgent;
+	sdbus::InterfaceName bluezAgentInterfaceName{"org.bluez.Agent1"};
+	sdbus::ObjectPath bluezAgentObjectPath{"/org/bluez/joyconSpooferAgent"};
 };
 
 bool setBluetoothClassOfDevice(uint32_t classOfDevice)
@@ -231,16 +353,33 @@ int main()
 	sdbus::ObjectPath bluezAdapterObjectPath{"/org/bluez/hci0"};
 	std::unique_ptr<sdbus::IProxy> bluezAdapterProxy = sdbus::createProxy(*systemBusConnection, bluezGenericServiceName, bluezAdapterObjectPath);
 
+	sdbus::InterfaceName bluezAgentManagerInterfaceName{"org.bluez.AgentManager1"};
+	sdbus::ObjectPath bluezAgentManagerObjectPath{"/org/bluez"};
+	std::unique_ptr<sdbus::IProxy> bluezAgentManagerProxy = sdbus::createProxy(*systemBusConnection, bluezGenericServiceName, bluezAgentManagerObjectPath);
+
+	BluezAgent bluezAgent(*systemBusConnection);
+
 	sdbus::InterfaceName bluezProfileManagerInterfaceName{"org.bluez.ProfileManager1"};
 	sdbus::ObjectPath bluezProfileManagerObjectPath{"/org/bluez"};
 	std::unique_ptr<sdbus::IProxy> bluezProfileManagerProxy = sdbus::createProxy(*systemBusConnection, bluezGenericServiceName, bluezProfileManagerObjectPath);
 
-	BluezProfile bluezProfile;
+	BluezProfile bluezProfile(*systemBusConnection);
 
 	try
 	{
-		bluezAdapterProxy->setProperty("Powered").onInterface(bluezAdapterInterfaceName).toValue(false);
-		std::println("[joyconSpoofer] bluetooth power off");
+		bluezAgentManagerProxy->callMethod("RegisterAgent")
+			.onInterface(bluezAgentManagerInterfaceName)
+			.withArguments(bluezAgent.getObjectPath(), bluezAgent.getCapability());
+	} catch(sdbus::Error& error)
+	{
+		printSdbusError(error);
+	}
+
+	try
+	{
+		bluezAgentManagerProxy->callMethod("RequestDefaultAgent")
+			.onInterface(bluezAgentManagerInterfaceName)
+			.withArguments(bluezAgent.getObjectPath());
 	} catch(sdbus::Error& error)
 	{
 		printSdbusError(error);
@@ -338,6 +477,16 @@ int main()
 		bluezProfileManagerProxy->callMethod("UnregisterProfile")
 			.onInterface(bluezProfileManagerInterfaceName)
 			.withArguments(bluezProfile.getObjectPath());
+	} catch(sdbus::Error& error)
+	{
+		printSdbusError(error);
+	}
+
+	try
+	{
+		bluezAgentManagerProxy->callMethod("UnregisterAgent")
+			.onInterface(bluezAgentManagerInterfaceName)
+			.withArguments(bluezAgent.getObjectPath());
 	} catch(sdbus::Error& error)
 	{
 		printSdbusError(error);

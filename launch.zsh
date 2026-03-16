@@ -27,8 +27,8 @@ while [ $(pidof bluetoothd) ]; do
 	sleep 1
 done
 
-echo "[$0] enabling bluetooth with no plugins"
-sudo /usr/lib/bluetooth/bluetoothd -P '*' &
+echo "[$0] enabling bluetooth with only 'input' plugins"
+sudo /usr/lib/bluetooth/bluetoothd -p 'input' &
 while [ ! $(pidof bluetoothd) ]; do
 	sleep 1
 done
@@ -41,6 +41,10 @@ echo "[$0] current MAC: $currentMac"
 echo "[$0] turning off bluetooth power"
 bluetoothctl power off
 
+#98:B6:E9
+#7C:BB:8A
+#A8:5C:2C
+#nintendoMacPrefix='7C:BB:8A'
 nintendoMacPrefix='00:09:BF'
 bluetoothAdapterMacs="$(sudo ls /var/lib/bluetooth/)"
 echo "[$0] setting bluetooth controller to random Nintendo MAC address"
