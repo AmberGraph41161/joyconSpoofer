@@ -1,304 +1,20 @@
 #include <iostream>
-#include <map>
 #include <memory>
 #include <print>
-#include <fstream>
-#include <random>
-#include <filesystem>
 #include <cstdlib>
 #include <thread>
 #include <signal.h>
 
 #include <unistd.h>
-
 #include <bluetooth/bluetooth.h>
 #include <bluetooth/hci.h>
 #include <bluetooth/hci_lib.h>
 
 #include <sdbus-c++/sdbus-c++.h>
 
-class BluezProfile
-{
-public:
-	BluezProfile(sdbus::IConnection& systemBusConnection)
-	{
-		bluezProfile = sdbus::createObject(systemBusConnection, bluezProfileObjectPath);
-		bluezProfile->addVTable
-		(
-			sdbus::registerMethod("Release").implementedAs
-			(
-				[]()
-				{
-					std::println("BluezProfile Release called");
-				}
-			),
-			sdbus::registerMethod("NewConnection").withInputParamNames("device", "fd", "fd_properties").implementedAs
-			(
-				[](sdbus::ObjectPath object, sdbus::UnixFd fd, std::map<std::string, sdbus::Variant> fd_properties)
-				{
-					std::println("NewConnection");
-					std::println("fd: {}", fd.get());
-					std::println("properties:");
-					for
-					(
-						std::map<std::string, sdbus::Variant>::iterator it = fd_properties.begin();
-						it != fd_properties.end();
-						++it
-					)
-					{
-						std::print("Key: {}, Value: ", it->first);
-						if(strcmp(it->second.peekValueType(), "s") == 0)
-						{
-							std::print("{}", it->second.get<std::string>());
-						} else if(strcmp(it->second.peekValueType(), "i") == 0)
-						{
-							std::print("{}", it->second.get<int32_t>());
-						} else if(strcmp(it->second.peekValueType(), "u") == 0)
-						{
-							std::print("{}", it->second.get<uint32_t>());
-						} else if(strcmp(it->second.peekValueType(), "b") == 0)
-						{
-							std::print("{}", it->second.get<bool>());
-						} else if(strcmp(it->second.peekValueType(), "d") == 0)
-						{
-							std::print("{}", it->second.get<double>());
-						} else if(strcmp(it->second.peekValueType(), "t") == 0)
-						{
-							std::print("{}", it->second.get<uint64_t>());
-						} else if(strcmp(it->second.peekValueType(), "o") == 0)
-						{
-							std::print("{}", it->second.get<sdbus::ObjectPath>());
-						}
-						std::print("\n");
-					}
-				}
-			)
-		).forInterface(bluezProfileInterfaceName);
-	}
-
-	sdbus::InterfaceName getInferfaceName()
-	{
-		return bluezProfileInterfaceName;
-	}
-
-	sdbus::ObjectPath getObjectPath()
-	{
-		return bluezProfileObjectPath;
-	}
-
-	std::map<std::string, sdbus::Variant> getOptions()
-	{
-		return options;
-	}
-
-	std::string getName()
-	{
-		return name;
-	}
-
-	std::string getServiceRecord()
-	{
-		const std::filesystem::path serviceRecordPath{"resources/sdp_record_hid_joycons.xml"};
-		std::fstream read;
-		read.open(serviceRecordPath);
-		if(read.fail())
-		{
-			read.clear();
-			read.open(".." / serviceRecordPath);
-			if(read.fail())
-			{
-				std::println(stderr, "failed to read/find {}", serviceRecordPath.string());
-				return "";
-			}
-		}
-
-		std::string returnString = "";
-		std::string getlineString;
-		while(std::getline(read, getlineString))
-		{
-			returnString += getlineString;
-		}
-
-		return returnString;
-	}
-
-	std::string getRandomUUID()
-	{
-		std::random_device randomDevice;
-		std::mt19937 mt(randomDevice());
-		std::uniform_int_distribution<int> oneOrTwo(1, 2);
-		std::uniform_int_distribution<char> nums('0', '9');
-		std::uniform_int_distribution<char> chars('a', 'z');
-
-		std::string returnString = "";
-		for(int x = 0; x < 8; ++x)
-		{
-			returnString += oneOrTwo(mt) == 1 ? nums(mt) : chars(mt);
-		}
-		for(int x = 0; x < 3; ++x)
-		{
-			returnString += '-';
-			for(int y = 0; y < 4; ++y)
-			{
-				returnString += oneOrTwo(mt) == 1 ? nums(mt) : chars(mt);
-			}
-		}
-		returnString += '-';
-		for(int x = 0; x < 12; ++x)
-		{
-			returnString += oneOrTwo(mt) == 1 ? nums(mt) : chars(mt);
-		}
-
-		std::println("randomly generated bluetooth profile UUID: {}", returnString);
-		return returnString;
-	}
-
-private:
-	std::string name = "Joy-Con (L)"; //{ "Joy-Con (L)", 0x01 }, { "Joy-Con (R)", 0x02 }, { "Pro Controller", 0x03 }
-	std::unique_ptr<sdbus::IObject> bluezProfile;
-	sdbus::InterfaceName bluezProfileInterfaceName{"org.bluez.Profile1"};
-	sdbus::ObjectPath bluezProfileObjectPath{"/org/bluez/joyconSpooferProfile"};
-	std::map<std::string, sdbus::Variant> options =
-	{
-		{ "Name", sdbus::Variant{name} },
-		{ "Service", sdbus::Variant{"00001124-0000-1000-8000-00805f9b34fb"} },
-		{ "Role", sdbus::Variant{"server"} },
-		//{ "Channel", sdbus::Variant{uint16_t{0}} },
-		//{ "PSM", sdbus::Variant{uint16_t{0}} },
-		{ "RequireAuthentication", sdbus::Variant{false} },
-		{ "RequireAuthorization", sdbus::Variant{false} },
-		//{ "AutoConnect", sdbus::Variant{false} },
-		{ "ServiceRecord", sdbus::Variant{getServiceRecord()} },
-		//{ "Version", sdbus::Variant{uint16_t{0}} },
-		//{ "Features", sdbus::Variant{uint16_t{0}} },
-	};
-};
-
-class BluezAgent
-{
-public:
-	BluezAgent(sdbus::IConnection& systemBusConnection)
-	{
-		bluezAgent = sdbus::createObject(systemBusConnection, bluezAgentObjectPath);
-		bluezAgent->addVTable
-		(
-			sdbus::registerMethod("Release").implementedAs
-			(
-				[]()
-				{
-					std::println("BluezAgent Released called");
-				}
-			),
-			sdbus::registerMethod("RequestPinCode").withInputParamNames("device").withOutputParamNames("pincode").implementedAs
-			(
-				[](sdbus::ObjectPath device)
-				{
-					std::random_device randomDevice;
-					std::mt19937 mt(randomDevice());
-					std::uniform_int_distribution<int> oneTwoThree(1, 3);
-					std::uniform_int_distribution<char> lowerChars('a', 'z');
-					std::uniform_int_distribution<char> upperChars('A', 'Z');
-					std::uniform_int_distribution<char> ints('0', '9');
-
-					std::string returnString = "";
-					for(int x = 0; x < 16; ++x)
-					{
-						switch(oneTwoThree(mt))
-						{
-							case 1:
-								returnString += lowerChars(mt);
-							break;
-							case 2:
-								returnString += upperChars(mt);
-							break;
-							case 3:
-								returnString += ints(mt);
-							break;
-						}
-					}
-
-					std::println("RequestPincCode: {}", returnString);
-					return returnString;
-				}
-			),
-			sdbus::registerMethod("DisplayPinCode").withInputParamNames("device", "pincode").implementedAs
-			(
-				[](sdbus::ObjectPath device, std::string pincode)
-				{
-					std::println("DisplayPinCode: {}", pincode);
-				}
-			),
-			sdbus::registerMethod("RequestPasskey").withInputParamNames("device").withOutputParamNames("passkey").implementedAs
-			(
-				[](sdbus::ObjectPath device)
-				{
-					std::random_device randomDevice;
-					std::mt19937 mt(randomDevice());
-					std::uniform_int_distribution<uint32_t> dist(0, 999999);
-					uint32_t ret = dist(mt);
-					std::println("RequestPasskey: {:06}", ret);
-					return ret;
-				}
-			),
-			sdbus::registerMethod("DisplayPasskey").withInputParamNames("device", "passkey", "entered").implementedAs
-			(
-				[](sdbus::ObjectPath device, uint32_t passkey, uint16_t entered)
-				{
-					std::println("DisplayPassKey called");
-					std::println("passkey: {:06}", passkey);
-					std::println("entered: {:06}", entered);
-				}
-			),
-			sdbus::registerMethod("RequestConfirmation").withInputParamNames("device", "passkey").implementedAs
-			(
-				[](sdbus::ObjectPath device, uint32_t passkey)
-				{
-					std::println("RequestConfirmation: {:06}", passkey);
-				}
-			),
-			sdbus::registerMethod("RequestAuthorization").withInputParamNames("device").implementedAs
-			(
-				[](sdbus::ObjectPath device)
-				{
-					std::println("RequestAuthorization auto accepting");
-				}
-			),
-			sdbus::registerMethod("AuthorizeService").withInputParamNames("device", "uuid").implementedAs
-			(
-				[](sdbus::ObjectPath device, std::string uuid)
-				{
-					std::println("AuthorizeService auto accepting: {}", uuid);
-				}
-			),
-			sdbus::registerMethod("Cancel").implementedAs
-			(
-				[]()
-				{
-					std::println("Cancel called");
-				}
-			)
-		).forInterface(bluezAgentInterfaceName);
-	}
-
-	sdbus::ObjectPath getObjectPath()
-	{
-		return bluezAgentObjectPath;
-	}
-
-	std::string getCapability()
-	{
-		//return "DisplayOnly";
-		//return "DisplayYesNo";
-		//return "KeyboardOnly";
-		//return "NoInputNoOutput";
-		return "KeyboardDisplay";
-	}
-
-private:
-	std::unique_ptr<sdbus::IObject> bluezAgent;
-	sdbus::InterfaceName bluezAgentInterfaceName{"org.bluez.Agent1"};
-	sdbus::ObjectPath bluezAgentObjectPath{"/org/bluez/joyconSpooferAgent"};
-};
+#include "BluezProfile.hpp"
+#include "BluezAgent.hpp"
+#include "bluetoothSocket.h"
 
 bool setBluetoothClassOfDevice(uint32_t classOfDevice)
 {
@@ -330,9 +46,17 @@ void printSdbusError(sdbus::Error& error)
 	std::println(stderr, "what: {}", error.what());
 }
 
+static bool sigintTwice = false;
 void signalHandle(int sig)
 {
-	std::println("type \"quit\" or \"exit\" to exit gracefully!");
+	if(sigintTwice)
+	{
+		exit(EXIT_FAILURE);
+	} else
+	{
+		std::println("press ctrl-c one more time to exit");
+		sigintTwice = true;
+	}
 }
 
 int main()
@@ -425,6 +149,8 @@ int main()
 		printSdbusError(error);
 	}
 
+	std::future<L2capFileDescriptors> futureL2capFDs = std::async(getBluetoothL2capSocketFileDescriptors);
+
 	try
 	{
 		bluezProfileManagerProxy->callMethod("RegisterProfile")
@@ -446,11 +172,13 @@ int main()
 	}
 
 	systemBusConnection->enterEventLoopAsync();
+
 	std::string getlineString;
 	std::println("type \"quit\" or \"exit\" to safely exit program");
 	std::print("[joyconSpoofer] > ");
 	while(std::getline(std::cin, getlineString))
 	{
+		sigintTwice = false;
 		if
 		(
 			getlineString.find("quit") != std::string::npos ||
@@ -528,6 +256,11 @@ int main()
 		std::println("[joyconSpoofer] failed to bluetooth power off");
 		printSdbusError(error);
 	}
+
+	close(futureL2capFDs.get().controlSocket);
+	close(futureL2capFDs.get().interruptSocket);
+	close(futureL2capFDs.get().controlSocketConnection);
+	close(futureL2capFDs.get().interruptSocketConnection);
 
 	std::println("[joyconSpoofer] done.");
 	return 0;

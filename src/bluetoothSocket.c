@@ -1,0 +1,127 @@
+#include "bluetoothSocket.h"
+
+#include <bluetooth/bluetooth.h>
+#include <bluetooth/hci.h>
+#include <bluetooth/hci_lib.h>
+#include <bluetooth/l2cap.h>
+#include <asm-generic/socket.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#include <stdlib.h>
+
+//thank you "https://youtu.be/XXfdzwEsxFk?si=BZilPyadxkx_IYV_" for helping me start on sockets and what not, Tuesday, March 17, 2026, 08:40:33
+
+struct L2capFileDescriptors getBluetoothL2capSocketFileDescriptors()
+{
+	const int controlSocketPSM = 17;
+	const int interruptSocketPSM = 19;
+
+	struct L2capFileDescriptors l2capFDs;
+
+	l2capFDs.controlSocket = socket(AF_BLUETOOTH, SOCK_SEQPACKET, BTPROTO_L2CAP);
+	l2capFDs.interruptSocket = socket(AF_BLUETOOTH, SOCK_SEQPACKET, BTPROTO_L2CAP);
+
+	if(l2capFDs.controlSocket < 0 || l2capFDs.interruptSocket < 0)
+	{
+		perror("failed to create controlSocket or interruptSocket\n");
+		exit(-1);
+	}
+
+	bdaddr_t localMac;
+	hci_devba(0, &localMac);
+
+	struct sockaddr_l2 controlSocketAddr;
+	memset(&controlSocketAddr, 0, sizeof(controlSocketAddr));
+	controlSocketAddr.l2_family = AF_BLUETOOTH;
+	bacpy(&controlSocketAddr.l2_bdaddr, &localMac);
+	controlSocketAddr.l2_psm = htobs(controlSocketPSM);
+	controlSocketAddr.l2_bdaddr_type = BDADDR_BREDR;
+	
+	struct sockaddr_l2 interruptSocketAddr;
+	memset(&interruptSocketAddr, 0, sizeof(interruptSocketAddr));
+	interruptSocketAddr.l2_family = AF_BLUETOOTH;
+	bacpy(&interruptSocketAddr.l2_bdaddr, &localMac);
+	interruptSocketAddr.l2_psm = htobs(interruptSocketPSM);
+	interruptSocketAddr.l2_bdaddr_type = BDADDR_BREDR;
+
+	struct l2cap_options controlSocketL2capOptions;
+	socklen_t controlSocketL2capOptionsLength = sizeof(controlSocketL2capOptions);
+	getsockopt(l2capFDs.controlSocket, SOL_L2CAP, L2CAP_OPTIONS, &controlSocketL2capOptions, &controlSocketL2capOptionsLength);
+	controlSocketL2capOptions.imtu = 64;
+	controlSocketL2capOptions.omtu = 64;
+	setsockopt(l2capFDs.controlSocket, SOL_L2CAP, L2CAP_OPTIONS, &controlSocketL2capOptions, controlSocketL2capOptionsLength);
+
+	struct l2cap_options interruptSocketL2capOptions;
+	socklen_t interruptSocketL2capOptionsLength = sizeof(interruptSocketL2capOptions);
+	getsockopt(l2capFDs.interruptSocket, SOL_L2CAP, L2CAP_OPTIONS, &interruptSocketL2capOptions, &interruptSocketL2capOptionsLength);
+	interruptSocketL2capOptions.imtu = 64;
+	interruptSocketL2capOptions.omtu = 64;
+	setsockopt(l2capFDs.interruptSocket, SOL_L2CAP, L2CAP_OPTIONS, &interruptSocketL2capOptions, interruptSocketL2capOptionsLength);
+
+	int opt = 1;
+	setsockopt(l2capFDs.controlSocket, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+	setsockopt(l2capFDs.interruptSocket, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+	setsockopt(l2capFDs.controlSocket, SOL_SOCKET, SO_REUSEPORT, &opt, sizeof(opt));
+	setsockopt(l2capFDs.interruptSocket, SOL_SOCKET, SO_REUSEPORT, &opt, sizeof(opt));
+
+	if(bind(l2capFDs.controlSocket, (struct sockaddr*)&controlSocketAddr, sizeof(controlSocketAddr)) < 0)
+	{
+		perror("failed to bind controlSocket\n");
+		close(l2capFDs.controlSocket);
+		close(l2capFDs.interruptSocket);
+		exit(-1);
+	}
+
+	if(bind(l2capFDs.interruptSocket, (struct sockaddr*)&interruptSocketAddr, sizeof(interruptSocketAddr)) < 0)
+	{
+		perror("failed to bind interruptSocket\n");
+		close(l2capFDs.controlSocket);
+		close(l2capFDs.interruptSocket);
+		exit(-1);
+	}
+
+	listen(l2capFDs.controlSocket, 1);
+	listen(l2capFDs.interruptSocket, 1);
+
+	int firstFDAccepted = accept(l2capFDs.controlSocket, NULL, NULL);
+	if(firstFDAccepted < 0)
+	{
+		perror("failed to accept first FD\n");
+		close(l2capFDs.controlSocket);
+		close(l2capFDs.interruptSocket);
+		close(firstFDAccepted);
+		exit(-1);
+	}
+	printf("accepted first FD\n");
+
+	int secondFDAccepted = accept(l2capFDs.interruptSocket, NULL, NULL);
+	if(secondFDAccepted < 0)
+	{
+		perror("failed to accept second FD\n");
+		close(l2capFDs.controlSocket);
+		close(l2capFDs.interruptSocket);
+		close(firstFDAccepted);
+		close(secondFDAccepted);
+		exit(-1);
+	}
+	printf("accepted second FD\n");
+
+	struct sockaddr_l2 firstFDAddr;
+	socklen_t firstFDAddrLength = sizeof(firstFDAddr);
+	getpeername(firstFDAccepted, (struct sockaddr*)&firstFDAddr, &firstFDAddrLength);
+	int firstPSM = btohs(firstFDAddr.l2_psm);
+
+	if(firstPSM == controlSocketPSM)
+	{
+		l2capFDs.controlSocketConnection = firstFDAccepted;
+		l2capFDs.interruptSocketConnection = secondFDAccepted;
+	} else
+	{
+		l2capFDs.controlSocketConnection = secondFDAccepted;
+		l2capFDs.interruptSocketConnection = firstFDAccepted;
+	}
+	printf("done accepting sockets\n");
+
+	return l2capFDs;
+}
