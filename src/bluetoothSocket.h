@@ -5,6 +5,10 @@
 extern "C" {
 #endif
 
+#include <bluetooth/bluetooth.h>
+
+bdaddr_t getLocalMac();
+
 struct L2capFileDescriptors
 {
 	int controlSocket;
@@ -13,7 +17,7 @@ struct L2capFileDescriptors
 	int interruptSocketConnection;
 };
 
-struct L2capFileDescriptors getBluetoothL2capSocketFileDescriptors();
+struct L2capFileDescriptors getBluetoothL2capSocketFileDescriptors(int timeoutSeconds, int timeoutMicroseconds);
 
 #ifdef __cplusplus
 }

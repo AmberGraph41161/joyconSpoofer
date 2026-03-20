@@ -4,15 +4,21 @@
 #include <bluetooth/hci.h>
 #include <bluetooth/hci_lib.h>
 #include <bluetooth/l2cap.h>
-#include <asm-generic/socket.h>
-#include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <errno.h>
 
 //thank you "https://youtu.be/XXfdzwEsxFk?si=BZilPyadxkx_IYV_" for helping me start on sockets and what not, Tuesday, March 17, 2026, 08:40:33
 
-struct L2capFileDescriptors getBluetoothL2capSocketFileDescriptors()
+bdaddr_t getLocalMac()
+{
+	bdaddr_t localMac;
+	hci_devba(0, &localMac);
+	return localMac;
+}
+
+struct L2capFileDescriptors getBluetoothL2capSocketFileDescriptors(int timeoutSeconds, int timeoutMicroseconds)
 {
 	const int controlSocketPSM = 17;
 	const int interruptSocketPSM = 19;
@@ -24,12 +30,15 @@ struct L2capFileDescriptors getBluetoothL2capSocketFileDescriptors()
 
 	if(l2capFDs.controlSocket < 0 || l2capFDs.interruptSocket < 0)
 	{
-		perror("failed to create controlSocket or interruptSocket\n");
-		exit(-1);
+		perror("failed to create controlSocket or interruptSocket");
+		l2capFDs.controlSocket = -1;
+		l2capFDs.interruptSocket = -1;
+		l2capFDs.controlSocketConnection = -1;
+		l2capFDs.interruptSocketConnection = -1;
+		return l2capFDs;
 	}
 
-	bdaddr_t localMac;
-	hci_devba(0, &localMac);
+	bdaddr_t localMac = getLocalMac();
 
 	struct sockaddr_l2 controlSocketAddr;
 	memset(&controlSocketAddr, 0, sizeof(controlSocketAddr));
@@ -37,7 +46,7 @@ struct L2capFileDescriptors getBluetoothL2capSocketFileDescriptors()
 	bacpy(&controlSocketAddr.l2_bdaddr, &localMac);
 	controlSocketAddr.l2_psm = htobs(controlSocketPSM);
 	controlSocketAddr.l2_bdaddr_type = BDADDR_BREDR;
-	
+
 	struct sockaddr_l2 interruptSocketAddr;
 	memset(&interruptSocketAddr, 0, sizeof(interruptSocketAddr));
 	interruptSocketAddr.l2_family = AF_BLUETOOTH;
@@ -67,43 +76,75 @@ struct L2capFileDescriptors getBluetoothL2capSocketFileDescriptors()
 
 	if(bind(l2capFDs.controlSocket, (struct sockaddr*)&controlSocketAddr, sizeof(controlSocketAddr)) < 0)
 	{
-		perror("failed to bind controlSocket\n");
+		perror("failed to bind controlSocket");
 		close(l2capFDs.controlSocket);
 		close(l2capFDs.interruptSocket);
-		exit(-1);
+		l2capFDs.controlSocket = -1;
+		l2capFDs.interruptSocket = -1;
+		l2capFDs.controlSocketConnection = -1;
+		l2capFDs.interruptSocketConnection = -1;
+		return l2capFDs;
 	}
 
 	if(bind(l2capFDs.interruptSocket, (struct sockaddr*)&interruptSocketAddr, sizeof(interruptSocketAddr)) < 0)
 	{
-		perror("failed to bind interruptSocket\n");
+		perror("failed to bind interruptSocket");
 		close(l2capFDs.controlSocket);
 		close(l2capFDs.interruptSocket);
-		exit(-1);
+		l2capFDs.controlSocket = -1;
+		l2capFDs.interruptSocket = -1;
+		l2capFDs.controlSocketConnection = -1;
+		l2capFDs.interruptSocketConnection = -1;
+		return l2capFDs;
 	}
 
 	listen(l2capFDs.controlSocket, 1);
 	listen(l2capFDs.interruptSocket, 1);
 
+	struct timeval timeoutValue;
+	timeoutValue.tv_sec = timeoutSeconds; //seconds
+	timeoutValue.tv_usec = timeoutMicroseconds; //microseconds
+	setsockopt(l2capFDs.controlSocket, SOL_SOCKET, SO_RCVTIMEO, &timeoutValue, sizeof(timeoutValue));
+	setsockopt(l2capFDs.interruptSocket, SOL_SOCKET, SO_RCVTIMEO, &timeoutValue, sizeof(timeoutValue));
+
 	int firstFDAccepted = accept(l2capFDs.controlSocket, NULL, NULL);
 	if(firstFDAccepted < 0)
 	{
-		perror("failed to accept first FD\n");
 		close(l2capFDs.controlSocket);
 		close(l2capFDs.interruptSocket);
-		close(firstFDAccepted);
-		exit(-1);
+		if(errno == EAGAIN || errno == EWOULDBLOCK)
+		{
+			perror("accept first FD timed-out");
+		} else
+		{
+			perror("failed to accept first FD");
+		}
+		l2capFDs.controlSocket = -1;
+		l2capFDs.interruptSocket = -1;
+		l2capFDs.controlSocketConnection = -1;
+		l2capFDs.interruptSocketConnection = -1;
+		return l2capFDs;
 	}
 	printf("accepted first FD\n");
 
 	int secondFDAccepted = accept(l2capFDs.interruptSocket, NULL, NULL);
 	if(secondFDAccepted < 0)
 	{
-		perror("failed to accept second FD\n");
 		close(l2capFDs.controlSocket);
 		close(l2capFDs.interruptSocket);
 		close(firstFDAccepted);
-		close(secondFDAccepted);
-		exit(-1);
+		if(errno == EAGAIN || errno == EWOULDBLOCK)
+		{
+			perror("accept second FD timed-out");
+		} else
+		{
+			perror("failed to accept second FD");
+		}
+		l2capFDs.controlSocket = -1;
+		l2capFDs.interruptSocket = -1;
+		l2capFDs.controlSocketConnection = -1;
+		l2capFDs.interruptSocketConnection = -1;
+		return l2capFDs;
 	}
 	printf("accepted second FD\n");
 
