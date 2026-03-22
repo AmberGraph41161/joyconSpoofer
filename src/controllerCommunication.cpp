@@ -1,16 +1,14 @@
 #include "controllerCommunication.hpp"
 
-#include <SDL3/SDL_events.h>
-#include <SDL3/SDL_init.h>
-#include <bluetooth/bluetooth.h>
+#include <thread>
 #include <chrono>
 #include <print>
 #include <atomic>
 #include <random>
 
+#include <bluetooth/bluetooth.h>
 #include <sys/socket.h>
 #include <sys/types.h>
-#include <thread>
 #include <unistd.h>
 #include <stdlib.h>
 #include <fcntl.h>
@@ -19,8 +17,6 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_joystick.h>
-
-#include "bluetoothSocket.h"
 
 enum class OutputReport
 {
@@ -89,265 +85,78 @@ enum class Subcommand
 	Set_GPIO_PinInputOutputValue = 0x52
 };
 
-char generateButtonStatusRight
-(
-	bool Y,
-	bool X,
-	bool B,
-	bool A,
-	bool SR,
-	bool SL,
-	bool R,
-	bool ZR
-)
+Controller::Controller()
 {
-	char ret = 0;
-	if(Y)
-	{
-		ret |= 0x01;
-	}
-	if(X)
-	{
-		ret |= 0x02;
-	}
-	if(B)
-	{
-		ret |= 0x04;
-	}
-	if(A)
-	{
-		ret |= 0x08;
-	}
-	if(SR)
-	{
-		ret |= 0x10;
-	}
-	if(SL)
-	{
-		ret |= 0x20;
-	}
-	if(R)
-	{
-		ret |= 0x40;
-	}
-	if(ZR)
-	{
-		ret |= 0x80;
-	}
-	return ret;
+	threadsShouldRun = true;
+	communicationThread = std::thread(&Controller::communicationLoop, this);
+	SDL3ControllerThread = std::thread(&Controller::SDL3ControllerLoop, this);
 }
 
-char generateButtonStatusShared
-(
-	bool Minus,
-	bool Plus,
-	bool RStick,
-	bool LStick,
-	bool Home,
-	bool Capture,
-	bool ChargingGrip
-)
+Controller::~Controller()
 {
-	char ret = 0;
-	if(Minus)
-	{
-		ret |= 0x01;
-	}
-	if(Plus)
-	{
-		ret |= 0x02;
-	}
-	if(RStick)
-	{
-		ret |= 0x04;
-	}
-	if(LStick)
-	{
-		ret |= 0x08;
-	}
-	if(Home)
-	{
-		ret |= 0x10;
-	}
-	if(Capture)
-	{
-		ret |= 0x20;
-	}
-	if(ChargingGrip)
-	{
-		ret |= 0x80;
-	}
-	return ret;
+	threadsShouldRun = false;
+	communicationThread.join();
+	SDL3ControllerThread.join();
 }
 
-char generateButtonStatusLeft
-(
-	bool Down,
-	bool Up,
-	bool Right,
-	bool Left,
-	bool SR,
-	bool SL,
-	bool L,
-	bool ZL
-)
+void Controller::communicationLoop()
 {
-	char ret = 0;
-	if(Down)
+	//l2capFDs = getBluetoothL2capSocketFileDescriptors(l2capTimeoutSeconds, l2capTimeoutMicroseconds);
+	while(threadsShouldRun)
 	{
-		ret |= 0x01;
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
 	}
-	if(Up)
-	{
-		ret |= 0x02;
-	}
-	if(Right)
-	{
-		ret |= 0x04;
-	}
-	if(Left)
-	{
-		ret |= 0x08;
-	}
-	if(SR)
-	{
-		ret |= 0x10;
-	}
-	if(SL)
-	{
-		ret |= 0x20;
-	}
-	if(L)
-	{
-		ret |= 0x40;
-	}
-	if(ZL)
-	{
-		ret |= 0x80;
-	}
-	return ret;
 }
 
-char getRandomVibratorNibble()
+void Controller::SDL3ControllerLoop()
 {
-	std::random_device randomDevice;
-	std::mt19937 mt(randomDevice());
-	std::uniform_int_distribution<int> dist(1, 3);
-	switch(dist(mt))
-	{
-		case 1:
-			return 0x70;
-		break;
-		case 2:
-			return 0xC0;
-		break;
-	}
-	return 0xB0;
-}
+	const std::string printPrefix = "[SDL3ControllerLoop]";
 
-void controllerCommunicationLoop(std::atomic<bool>& loopShouldRun, L2capFileDescriptors l2capFDs)
-{
 	if(!SDL_Init(SDL_INIT_GAMEPAD))
 	{
-		std::println(stderr, "Failed to initialize SDL");
+		std::println(stderr, "{} failed to initialize SDL", printPrefix);
 		SDL_Quit();
 		return;
 	}
 
 	if(!SDL_HasGamepad())
 	{
-		std::println(stderr, "No controller connected");
-		SDL_Quit();
-		return;
+		std::println(stderr, "{} no controller connected", printPrefix);
+		std::println("{} waiting for controller to be plugged in...", printPrefix);
 	}
-
-	int gamepadCount;
-	SDL_JoystickID* gamepadIDs = SDL_GetGamepads(&gamepadCount);
 	SDL_Gamepad* gamepad = NULL;
-	for(int x = 0; x < gamepadCount; ++x)
+	while(threadsShouldRun)
 	{
-		SDL_Gamepad* gamepadInstance = SDL_OpenGamepad(gamepadIDs[x]);
-		if(gamepad == NULL)
+		SDL_Event event;
+		while(SDL_PollEvent(&event))
 		{
-			gamepad = gamepadInstance;
-			std::println("Controller connected: {}", SDL_GetGamepadName(gamepad));
-		}
-		if(x > 0)
-		{
-			SDL_CloseGamepad(gamepadInstance);
-		}
-	}
-
-	const int gamepadAxisDeadZone = 1000;
-	short gamepadLeftJoystickX = 0;
-	short gamepadLeftJoystickY = 0;
-	short gamepadRightJoystickX = 0;
-	short gamepadRightJoystickY = 0;
-
-	//right joycon buttons
-	bool Y = false;
-	bool X = false;
-	bool B = false;
-	bool A = false;
-	bool RightSR = false;
-	bool RightSL = false;
-	bool R = false;
-	bool ZR = false;
-
-	//shared joycon buttons
-	bool Minus = false;
-	bool Plus = false;
-	bool RStick = false;
-	bool LStick = false;
-	bool Home = false;
-	bool Capture = false;
-	bool ChargingGrip = false;
-
-	//left joycon buttons
-	bool Down = false;
-	bool Up = false;
-	bool Right = false;
-	bool Left = false;
-	bool LeftSR = false;
-	bool LeftSL = false;
-	bool L = false;
-	bool ZL = false;
-
-	fcntl(l2capFDs.controlSocketConnection, F_SETFL, O_NONBLOCK);
-	fcntl(l2capFDs.interruptSocketConnection, F_SETFL, O_NONBLOCK);
-
-	char controlSocketReadBuffer[64];
-	char controlSocketWriteBuffer[64];
-	char interruptSocketReadBuffer[64];
-	char interruptSocketWriteBuffer[64];
-
-	bdaddr_t localMac = getLocalMac();
-	unsigned char inputReportTimer = 0x00;
-
-	//initial connection spam empty input reports
-	//see 'nxbt/docs/Example Pairing Session.md', line 30
-	char initialConnectionEmptySpamReport[50];
-	memset(initialConnectionEmptySpamReport, 0, sizeof(initialConnectionEmptySpamReport));
-	initialConnectionEmptySpamReport[0] = 0xA1;
-	initialConnectionEmptySpamReport[1] = 0x30;
-	initialConnectionEmptySpamReport[3] = 0x60;
-	initialConnectionEmptySpamReport[13] = 0x80;
-	for(int x = 0; x < 60; ++x)
-	{
-		write(l2capFDs.interruptSocketConnection, initialConnectionEmptySpamReport, sizeof(initialConnectionEmptySpamReport));
-		std::this_thread::sleep_for(std::chrono::milliseconds(16)); //60Hz ~= 16.67 milliseconds
-	}
-
-	while(loopShouldRun)
-	{
-		SDL_Event sdlEvent;
-		while(SDL_PollEvent(&sdlEvent))
-		{
-			switch(sdlEvent.type)
+			switch(event.type)
 			{
+				case SDL_EVENT_GAMEPAD_ADDED:
+				{
+					int gamepadCount;
+					SDL_JoystickID* gamepadIDs = SDL_GetGamepads(&gamepadCount);
+					if(gamepadIDs[0] != 0)
+					{
+						gamepad = SDL_OpenGamepad(gamepadIDs[0]);
+						std::println("{} controller connected: {}", printPrefix, SDL_GetGamepadName(gamepad));
+					} else
+					{
+						std::println(stderr, "{} failed to open controller", printPrefix);
+					}
+					SDL_free(gamepadIDs);
+					break;
+				}
+				case SDL_EVENT_GAMEPAD_REMOVED:
+				{
+					std::println("{} controller disconnected: {}", printPrefix, SDL_GetGamepadName(gamepad));
+					SDL_CloseGamepad(gamepad);
+					break;
+				}
+
 				case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
 				{
-					switch(sdlEvent.gbutton.button)
+					switch(event.gbutton.button)
 					{
 						//SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN
 						case SDL_GAMEPAD_BUTTON_EAST:
@@ -390,6 +199,14 @@ void controllerCommunicationLoop(std::atomic<bool>& loopShouldRun, L2capFileDesc
 							std::println("Left pressed");
 							Left = true;
 						break;
+						case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+							std::println("Left joystick pressed");
+							//noop
+						break;
+						case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+							std::println("Right joystick pressed");
+							//noop
+						break;
 						//GameSir G7 SE, double square button on left of xbox button, treat as joycon capture button
 						case SDL_GAMEPAD_BUTTON_BACK:
 							std::println("Capture pressed");
@@ -397,6 +214,7 @@ void controllerCommunicationLoop(std::atomic<bool>& loopShouldRun, L2capFileDesc
 						break;
 						//GameSir G7 SE, xbox button
 						case SDL_GAMEPAD_BUTTON_GUIDE:
+							std::println("xbox button pressed");
 							//noop
 						break;
 						//GameSir G7 SE, triple line hamburger button, on right of xbox button, treat as joycon home button
@@ -405,14 +223,15 @@ void controllerCommunicationLoop(std::atomic<bool>& loopShouldRun, L2capFileDesc
 							Home = true;
 						break;
 						default:
-							std::println("{} pressed", sdlEvent.gbutton.button);
+							std::println("{} pressed", event.gbutton.button);
 						break;
 					}
 					break;
 				}
+
 				case SDL_EVENT_GAMEPAD_BUTTON_UP:
 				{
-					switch(sdlEvent.gbutton.button)
+					switch(event.gbutton.button)
 					{
 						case SDL_GAMEPAD_BUTTON_EAST:
 							A = false;
@@ -456,50 +275,81 @@ void controllerCommunicationLoop(std::atomic<bool>& loopShouldRun, L2capFileDesc
 					}
 					break;
 				}
+
 				case SDL_EVENT_GAMEPAD_AXIS_MOTION:
 				{
-					switch(sdlEvent.gaxis.axis)
+					switch(event.gaxis.axis)
 					{
 						//SDL_GAMEPAD_AXIS_INVALID
 						case SDL_GAMEPAD_AXIS_LEFTX:
 						{
-							gamepadLeftJoystickX = sdlEvent.gaxis.value;
-							std::println("gamepadLeftJoystickX: {}", gamepadLeftJoystickX);
+							if(abs(event.gaxis.value) > gamepadJoystickDeadZone)
+							{
+								gamepadLeftJoystickX = event.gaxis.value;
+								std::println("gamepadLeftJoystickX: {}", (short)gamepadLeftJoystickX);
+							} else
+							{
+								gamepadLeftJoystickX = 0;
+							}
 							break;
 						}
 						case SDL_GAMEPAD_AXIS_LEFTY:
 						{
-							gamepadLeftJoystickY = sdlEvent.gaxis.value;
-							std::println("gamepadLeftJoystickY: {}", gamepadLeftJoystickY);
+							if(abs(event.gaxis.value) > gamepadJoystickDeadZone)
+							{
+								gamepadLeftJoystickY = event.gaxis.value;
+								std::println("gamepadLeftJoystickY: {}", (short)gamepadLeftJoystickY);
+							} else
+							{
+								gamepadLeftJoystickY = 0;
+							}
 							break;
 						}
 						case SDL_GAMEPAD_AXIS_RIGHTX:
 						{
-							gamepadRightJoystickX = sdlEvent.gaxis.value;
-							std::println("gamepadRightJoystickX: {}", gamepadRightJoystickX);
+							if(abs(event.gaxis.value) > gamepadJoystickDeadZone)
+							{
+								gamepadRightJoystickX = event.gaxis.value;
+								std::println("gamepadRightJoystickX: {}", (short)gamepadRightJoystickX);
+							} else
+							{
+								gamepadRightJoystickX = 0;
+							}
 							break;
 						}
 						case SDL_GAMEPAD_AXIS_RIGHTY:
 						{
-							gamepadRightJoystickY = sdlEvent.gaxis.value;
-							std::println("gamepadRightJoystickY: {}", gamepadRightJoystickY);
+							if(abs(event.gaxis.value) > gamepadJoystickDeadZone)
+							{
+								gamepadRightJoystickY = event.gaxis.value;
+								std::println("gamepadRightJoystickY: {}", (short)gamepadRightJoystickY);
+							} else
+							{
+								gamepadRightJoystickY = 0;
+							}
 							break;
 						}
 						case SDL_GAMEPAD_AXIS_LEFT_TRIGGER:
 						{
-							if(sdlEvent.gaxis.value > gamepadAxisDeadZone)
+							if(event.gaxis.value > gamepadAxisDeadZone)
 							{
 								ZL = true;
 								std::println("ZL pressed");
+							} else
+							{
+								ZL = false;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER:
 						{
-							if(sdlEvent.gaxis.value > gamepadAxisDeadZone)
+							if(event.gaxis.value > gamepadAxisDeadZone)
 							{
 								ZR = true;
 								std::println("ZR pressed");
+							} else
+							{
+								ZR = false;
 							}
 							break;
 						}
@@ -509,188 +359,143 @@ void controllerCommunicationLoop(std::atomic<bool>& loopShouldRun, L2capFileDesc
 				}
 			}
 		}
-
-		memset(controlSocketReadBuffer, 0, sizeof(controlSocketReadBuffer));
-		memset(controlSocketWriteBuffer, 0, sizeof(controlSocketWriteBuffer));
-		memset(interruptSocketReadBuffer, 0, sizeof(interruptSocketReadBuffer));
-		memset(interruptSocketWriteBuffer, 0, sizeof(interruptSocketWriteBuffer));
-
-		if(read(l2capFDs.controlSocketConnection, controlSocketReadBuffer, sizeof(controlSocketReadBuffer)) > 0)
-		{
-		}
-		if(read(l2capFDs.interruptSocketConnection, interruptSocketReadBuffer, sizeof(interruptSocketReadBuffer)) > 0)
-		{
-			char outputReport = interruptSocketReadBuffer[0];
-			char globalPacketNumber = interruptSocketReadBuffer[1];
-			char rumbleData[8];
-			memcpy(interruptSocketReadBuffer + 2, rumbleData, sizeof(rumbleData));
-			Subcommand subcommandID = (Subcommand)interruptSocketReadBuffer[10];
-			char subcommandData[53];
-			memcpy(interruptSocketReadBuffer + 11, subcommandData, sizeof(subcommandData));
-
-			if(interruptSocketReadBuffer[0] == (char)OutputReport::RumbleAndSubcommand)
-			{
-				interruptSocketWriteBuffer[0] = (char)InputReport::Standard;
-				interruptSocketWriteBuffer[1] = ++inputReportTimer;
-				interruptSocketWriteBuffer[2] = (char)((char)BatteryLevel::Full << 4) + 0x00;
-
-				//button status
-				interruptSocketWriteBuffer[3] = generateButtonStatusRight
-				(
-					Y,
-					X,
-					B,
-					A,
-					RightSR,
-					RightSL,
-					R,
-					ZR
-				);
-				interruptSocketWriteBuffer[4] = generateButtonStatusShared
-				(
-					Minus,
-					Plus,
-					RStick,
-					LStick,
-					Home,
-					Capture,
-					ChargingGrip
-				);
-				interruptSocketWriteBuffer[5] = generateButtonStatusLeft
-				(
-					Down,
-					Up,
-					Right,
-					Left,
-					LeftSR,
-					LeftSL,
-					L,
-					ZL
-				);
-
-				//left analog stick data
-				interruptSocketWriteBuffer[6] = gamepadLeftJoystickX & 0xFF;
-				interruptSocketWriteBuffer[7] = ((gamepadLeftJoystickY & 0xF) << 4) + (gamepadLeftJoystickX >> 8);
-				interruptSocketWriteBuffer[8] = gamepadLeftJoystickY >> 4;
-
-				//right analog stick data
-				interruptSocketWriteBuffer[9] = gamepadRightJoystickX & 0xFF;
-				interruptSocketWriteBuffer[10] = ((gamepadRightJoystickY & 0xF) << 4) + (gamepadRightJoystickX >> 8);
-				interruptSocketWriteBuffer[11] = gamepadRightJoystickY >> 4;
-		
-				//vibrator input report
-				interruptSocketWriteBuffer[12] = getRandomVibratorNibble();
-
-				//ACK byte
-				interruptSocketWriteBuffer[13] = 0x80; //MSB 1 for ACK, MSB 0 for NACK, 0x80 == 0b10000000
-
-				//subcommand ID reply
-				interruptSocketWriteBuffer[14] = (char)subcommandID;
-
-				//subcommand reply data
-				switch(subcommandID)
-				{
-					case Subcommand::GetOnlyControllerState:
-						interruptSocketWriteBuffer[15] = 0x80;
-						interruptSocketWriteBuffer[16] = 0x00;
-						interruptSocketWriteBuffer[17] = 0x03;
-					break;
-					case Subcommand::BluetoothManualPairing:
-						//not implemented
-					break;
-					case Subcommand::RequestDeviceInfo:
-						interruptSocketWriteBuffer[15] = 0x03;
-						interruptSocketWriteBuffer[16] = 0x48;
-						interruptSocketWriteBuffer[17] = 0x03; //controller type, 1 = left joycon, 2 = right joycon, 3 = pro controller
-						interruptSocketWriteBuffer[18] = 0x02; //always 0x02 for some reason
-
-						//big endian joycon MAC
-						interruptSocketWriteBuffer[19] = localMac.b[0];
-						interruptSocketWriteBuffer[20] = localMac.b[1];
-						interruptSocketWriteBuffer[21] = localMac.b[2];
-						interruptSocketWriteBuffer[22] = localMac.b[3];
-						interruptSocketWriteBuffer[23] = localMac.b[4];
-						interruptSocketWriteBuffer[24] = localMac.b[5];
-
-						interruptSocketWriteBuffer[25] = 0x01; //always 0x01 for some reason
-
-						//0x01 for spi colors, otherwise default colors
-						//interruptSocketWriteBuffer[26] = 0x01;
-						interruptSocketWriteBuffer[26] = 0x00;
-					break;
-					case Subcommand::SetInputReportMode:
-					break;
-					case Subcommand::TriggerButtonsElapsedTime:
-					break;
-					case Subcommand::GetPageListState:
-					break;
-					case Subcommand::SetHciState:
-					break;
-					case Subcommand::ResetPairingMode:
-					break;
-					case Subcommand::SetShipmentLowPowerState:
-					break;
-					case Subcommand::SpiFlashRead:
-					break;
-					case Subcommand::SpiFlashWrite:
-					break;
-					case Subcommand::SpiSectorErase:
-					break;
-					case Subcommand::Reset_NFC_IR_MCU:
-					break;
-					case Subcommand::Set_NFC_IR_MCU_Configuration:
-					break;
-					case Subcommand::Set_NFC_IR_MCU_State:
-					break;
-					case Subcommand::SetUknownData:
-					break;
-					case Subcommand::ResetUknownData:
-					break;
-					case Subcommand::SetUknown_NFC_IR_MCU_Data:
-					break;
-					case Subcommand::Get_0x28_NFC_IR_MCU_Data:
-					break;
-					case Subcommand::Set_GPIO_PinOutputValuePort2:
-					break;
-					case Subcommand::Get_0x29_NFC_IR_MCU_Data:
-					break;
-					case Subcommand::SetPlayerLights:
-					break;
-					case Subcommand::GetPlayerLights:
-					break;
-					case Subcommand::SetHomeLight:
-					break;
-					case Subcommand::EnableIMU:
-					break;
-					case Subcommand::Set_IMU_Sensitivity:
-					break;
-					case Subcommand::WriteTo_IMU_Registers:
-					break;
-					case Subcommand::Read_IMU_Registers:
-					break;
-					case Subcommand::EnableVibration:
-					break;
-					case Subcommand::GetRegulatedVoltage:
-					break;
-					case Subcommand::Set_GPIO_PinOutputValuePort1:
-					break;
-					case Subcommand::Set_GPIO_PinInputOutputValue:
-					break;
-					default:
-						interruptSocketWriteBuffer[15] = 0x80;
-						interruptSocketWriteBuffer[16] = 0x00;
-						interruptSocketWriteBuffer[17] = 0x03;
-					break;
-				}
-
-				write(l2capFDs.interruptSocketConnection, interruptSocketWriteBuffer, sizeof(interruptSocketWriteBuffer));
-			}
-		}
-
-		//write(l2capFDs.interruptSocketConnection, interruptSocketConnectionWriteBuffer, );
 	}
 
-	//cleanup sdl
-	SDL_CloseGamepad(gamepad);
+	if(gamepad != NULL)
+	{
+		SDL_CloseGamepad(gamepad);
+	}
 	SDL_Quit();
+}
+
+void Controller::stopLoops()
+{
+	threadsShouldRun = false;
+}
+
+char Controller::generateButtonStatusRight()
+{
+	char ret = 0;
+	if(Y)
+	{
+		ret |= 0x01;
+	}
+	if(X)
+	{
+		ret |= 0x02;
+	}
+	if(B)
+	{
+		ret |= 0x04;
+	}
+	if(A)
+	{
+		ret |= 0x08;
+	}
+	if(RightSR)
+	{
+		ret |= 0x10;
+	}
+	if(RightSL)
+	{
+		ret |= 0x20;
+	}
+	if(R)
+	{
+		ret |= 0x40;
+	}
+	if(ZR)
+	{
+		ret |= 0x80;
+	}
+	return ret;
+}
+
+char Controller::generateButtonStatusShared()
+{
+	char ret = 0;
+	if(Minus)
+	{
+		ret |= 0x01;
+	}
+	if(Plus)
+	{
+		ret |= 0x02;
+	}
+	if(RStick)
+	{
+		ret |= 0x04;
+	}
+	if(LStick)
+	{
+		ret |= 0x08;
+	}
+	if(Home)
+	{
+		ret |= 0x10;
+	}
+	if(Capture)
+	{
+		ret |= 0x20;
+	}
+	if(ChargingGrip)
+	{
+		ret |= 0x80;
+	}
+	return ret;
+}
+
+char Controller::generateButtonStatusLeft()
+{
+	char ret = 0;
+	if(Down)
+	{
+		ret |= 0x01;
+	}
+	if(Up)
+	{
+		ret |= 0x02;
+	}
+	if(Right)
+	{
+		ret |= 0x04;
+	}
+	if(Left)
+	{
+		ret |= 0x08;
+	}
+	if(LeftSR)
+	{
+		ret |= 0x10;
+	}
+	if(LeftSL)
+	{
+		ret |= 0x20;
+	}
+	if(L)
+	{
+		ret |= 0x40;
+	}
+	if(ZL)
+	{
+		ret |= 0x80;
+	}
+	return ret;
+}
+
+char getRandomVibratorNibble()
+{
+	std::random_device randomDevice;
+	std::mt19937 mt(randomDevice());
+	std::uniform_int_distribution<int> dist(1, 3);
+	switch(dist(mt))
+	{
+		case 1:
+			return 0x70;
+		break;
+		case 2:
+			return 0xC0;
+		break;
+	}
+	return 0xB0;
 }

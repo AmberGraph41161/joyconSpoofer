@@ -166,10 +166,7 @@ int main()
 	}
 
 	systemBusConnection->enterEventLoopAsync();
-
-	std::unique_ptr<std::thread> controllerCommunicationThreadPtr;
-	std::atomic<bool> controllerCommunicationThreadLoopShouldRun = true;
-	L2capFileDescriptors l2capFDs;
+	Controller controller;
 
 	std::string getlineString;
 	std::println("type \"quit\" or \"exit\" to safely exit program");
@@ -192,68 +189,12 @@ int main()
 		{
 			std::println("[joyconSpoofer] exiting...");
 			systemBusConnection->leaveEventLoop();
-			controllerCommunicationThreadLoopShouldRun = false;
+			controller.stopLoops();
 			break;
 		} else if(getlineString.find("connect") != std::string::npos)
 		{
-			const int connectingTimeoutSeconds = 15;
-			const int connectingTimeoutMicroseconds = 0;
-			l2capFDs = getBluetoothL2capSocketFileDescriptors(connectingTimeoutSeconds, connectingTimeoutMicroseconds);
-			if
-			(
-				l2capFDs.controlSocket < 0 ||
-				l2capFDs.interruptSocket < 0 ||
-				l2capFDs.controlSocketConnection < 0 ||
-				l2capFDs.interruptSocketConnection < 0
-			)
-			{
-				std::println("connecting failed");
-				std::println("either timed-out after {} seconds and {} microseconds, or error opening L2CAP sockets", connectingTimeoutSeconds, connectingTimeoutMicroseconds);
-			} else
-			{
-				std::println("[joyconSpoofer] successfully connected");
-				controllerCommunicationThreadPtr = std::make_unique<std::thread>(controllerCommunicationLoop, std::ref(controllerCommunicationThreadLoopShouldRun), l2capFDs);
-			}
 		} else if(getlineString.find("pair") != std::string::npos)
 		{
-			const int pairingTimeoutSeconds = 15;
-			const int pairingTimeoutMicroseconds = 0;
-			std::println("pairing...");
-			std::println("pairing timeout set to: {} seconds, {} microseconds", pairingTimeoutSeconds, pairingTimeoutMicroseconds);
-			try
-			{
-				bluezAdapterProxy->setProperty("Pairable").onInterface(bluezAdapterInterfaceName).toValue(true);
-				std::println("[sdbus-cpp] bluetooth pariable on");
-			} catch(sdbus::Error& error)
-			{
-				std::println("[sdbus-cpp] failed to bluetooth pariable on");
-				printSdbusError(error);
-			}
-			l2capFDs = getBluetoothL2capSocketFileDescriptors(pairingTimeoutSeconds, pairingTimeoutMicroseconds);
-			if
-			(
-				l2capFDs.controlSocket < 0 ||
-				l2capFDs.interruptSocket < 0 ||
-				l2capFDs.controlSocketConnection < 0 ||
-				l2capFDs.interruptSocketConnection < 0
-			)
-			{
-				std::println("pairing failed");
-				std::println("either timed-out after {} seconds and {} microseconds, or error opening L2CAP sockets", pairingTimeoutSeconds, pairingTimeoutMicroseconds);
-				try
-				{
-					bluezAdapterProxy->setProperty("Pairable").onInterface(bluezAdapterInterfaceName).toValue(false);
-					std::println("[sdbus-cpp] bluetooth pariable off");
-				} catch(sdbus::Error& error)
-				{
-					std::println("[sdbus-cpp] failed to bluetooth pariable off");
-					printSdbusError(error);
-				}
-			} else
-			{
-				std::println("[joyconSpoofer] successfully paired");
-				controllerCommunicationThreadPtr = std::make_unique<std::thread>(controllerCommunicationLoop, std::ref(controllerCommunicationThreadLoopShouldRun), l2capFDs);
-			}
 		} else
 		{
 			std::println("uknown command");
@@ -322,6 +263,7 @@ int main()
 		printSdbusError(error);
 	}
 
+	/*
 	if(l2capFDs.controlSocket >= 0)
 	{
 		close(l2capFDs.controlSocket);
@@ -338,6 +280,7 @@ int main()
 	{
 		close(l2capFDs.interruptSocketConnection);
 	}
+	*/
 
 	std::println("[joyconSpoofer] done.");
 	return 0;
