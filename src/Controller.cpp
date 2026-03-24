@@ -1,4 +1,4 @@
-#include "controllerCommunication.hpp"
+#include "Controller.hpp"
 
 #include <thread>
 #include <chrono>
@@ -15,8 +15,12 @@
 #include <string.h>
 
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_joystick.h>
+
+#include "BluezDbus.hpp"
+#include "bluetoothSocket.h"
 
 enum class OutputReport
 {
@@ -85,11 +89,14 @@ enum class Subcommand
 	Set_GPIO_PinInputOutputValue = 0x52
 };
 
-Controller::Controller()
+Controller::Controller(ControllerType controllerType, BluezDbus& bluezDbus)
+	: controllerType(controllerType), bluezDbus(bluezDbus)
 {
 	threadsShouldRun = true;
 	communicationThread = std::thread(&Controller::communicationLoop, this);
 	SDL3ControllerThread = std::thread(&Controller::SDL3ControllerLoop, this);
+	xboxButtonHeldDownStart = std::chrono::high_resolution_clock::now();
+	xboxButtonHeldDownStop = xboxButtonHeldDownStart;
 }
 
 Controller::~Controller()
@@ -97,14 +104,92 @@ Controller::~Controller()
 	threadsShouldRun = false;
 	communicationThread.join();
 	SDL3ControllerThread.join();
+	closeL2capFDsIfOpen();
 }
 
 void Controller::communicationLoop()
 {
-	//l2capFDs = getBluetoothL2capSocketFileDescriptors(l2capTimeoutSeconds, l2capTimeoutMicroseconds);
+	const std::string printPrefix = "[communicationLoop]";
+
 	while(threadsShouldRun)
 	{
-		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+		if(PairButton)
+		{
+			closeL2capFDsIfOpen();
+			connected = false;
+			connecting = false;
+			paired = false;
+			pairing = true;
+		}
+
+		if
+		(
+			(!paired && pairing) ||
+			(!connected && connecting)
+		)
+		{
+			std::println("{} {}...", printPrefix, pairing ? "pairing" : "connecting");
+			std::println("{} l2capTimeoutSeconds: {}", printPrefix, l2capTimeoutSeconds);
+			std::println("{} l2capTimeoutMicroseconds: {}", printPrefix, l2capTimeoutMicroseconds);
+			std::future<L2capFileDescriptors> futureL2capFDs = std::async(getBluetoothL2capSocketFileDescriptors, l2capTimeoutSeconds, l2capTimeoutMicroseconds);
+			std::this_thread::sleep_for(std::chrono::milliseconds(200)); //idk. Weird race condition where l2cap sockets need to be open before discoverable and pairable, Tuesday, March 24, 2026, 00:10:29
+
+			//discoverable and pairable dbus calls reset class of device for some reason, as of Monday, March 23, 2026, 23:53:58
+			bluezDbus.setDiscoverable(true);
+			if(pairing)
+			{
+				bluezDbus.setPairable(true);
+			}
+
+			std::this_thread::sleep_for(std::chrono::seconds(1)); //hack. Wait, otherwise other dbus calls reset device class for some reason
+			if(bluezDbus.setBluetoothClassOfDeviceToGamepadJoystick())
+			{
+				std::println("[joyconSpoofer] bluetooth device class change to Gamepad/Joystick");
+			} else
+			{
+				std::println(stderr, "[joyconSpoofer] failed to bluetooth device class change to Gamepad/Joystick");
+			}
+
+			l2capFDs = futureL2capFDs.get();
+
+			bool timedOut = false;
+			if
+			(
+				l2capFDs.controlSocket == -1 ||
+				l2capFDs.controlSocketConnection == -1 ||
+				l2capFDs.interruptSocket == -1 ||
+				l2capFDs.interruptSocketConnection == -1
+			)
+			{
+				timedOut = true;
+				std::println("{} timed-out while trying to {} to switch", printPrefix, pairing ? "pair" : "connect");
+			} else
+			{
+				if(pairing)
+				{
+					paired = true;
+				} else
+				{
+					connected = true;
+				}
+				std::println("{} {} to switch", printPrefix, pairing ? "paired" : "connected");
+			}
+
+			if(pairing)
+			{
+				bluezDbus.setPairable(false);
+				if(!timedOut)
+				{
+					std::println("{} trusted device {}", printPrefix, bluezDbus.getTrustAndSaveConnectedDeviceMac());
+				}
+			}
+			bluezDbus.setDiscoverable(false);
+
+			pairing = false;
+			connecting = false;
+		}
 	}
 }
 
@@ -127,9 +212,26 @@ void Controller::SDL3ControllerLoop()
 	SDL_Gamepad* gamepad = NULL;
 	while(threadsShouldRun)
 	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
 		SDL_Event event;
 		while(SDL_PollEvent(&event))
 		{
+			if
+			(
+				event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
+				event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST
+			)
+			{
+				if(!paired && !pairing)
+				{
+					pairing = true;
+				} else if(!connected && !connecting)
+				{
+					connecting = true;
+				}
+			}
+
 			switch(event.type)
 			{
 				case SDL_EVENT_GAMEPAD_ADDED:
@@ -176,13 +278,39 @@ void Controller::SDL3ControllerLoop()
 							Y = true;
 						break;
 						case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
-							std::println("L pressed");
-							L = true;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								std::println("L pressed");
+								L = true;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								std::println("SL pressed");
+								LeftSL = true;
+							} else
+							{
+								std::println("SL pressed");
+								RightSL = true;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
-							std::println("R pressed");
-							R = true;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								std::println("R pressed");
+								R = true;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								std::println("SR pressed");
+								LeftSR = true;
+							} else
+							{
+								std::println("SR pressed");
+								RightSR = true;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
 							std::println("Right pressed");
 							Right = true;
@@ -209,19 +337,51 @@ void Controller::SDL3ControllerLoop()
 						break;
 						//GameSir G7 SE, double square button on left of xbox button, treat as joycon capture button
 						case SDL_GAMEPAD_BUTTON_BACK:
-							std::println("Capture pressed");
-							Capture = true;
-						break;
+						{
+							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
+							{
+								std::println("Minus pressed");
+								Minus = true;
+								Capture = false;
+							} else
+							{
+								std::println("Capture pressed");
+								Capture = true;
+								Minus = false;
+							}
+							break;
+						}
 						//GameSir G7 SE, xbox button
 						case SDL_GAMEPAD_BUTTON_GUIDE:
+						{
 							std::println("xbox button pressed");
-							//noop
-						break;
+							xboxButtonHeldDownStart = std::chrono::high_resolution_clock::now();
+							xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = !xboxButtonToggleShowPlusMinusOtherwiseHomeCapture;
+							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
+							{
+								std::println("plus, minus, toggled");
+							} else
+							{
+								std::println("home, capture, toggled");
+							}
+							break;
+						}
 						//GameSir G7 SE, triple line hamburger button, on right of xbox button, treat as joycon home button
 						case SDL_GAMEPAD_BUTTON_START:
-							std::println("Home pressed");
-							Home = true;
-						break;
+						{
+							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
+							{
+								std::println("Plus pressed");
+								Plus = true;
+								Home = false;
+							} else
+							{
+								std::println("Home pressed");
+								Home = true;
+								Plus = false;
+							}
+							break;
+						}
 						default:
 							std::println("{} pressed", event.gbutton.button);
 						break;
@@ -246,10 +406,33 @@ void Controller::SDL3ControllerLoop()
 							Y = false;
 						break;
 						case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
-							L = false;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								L = false;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								LeftSL = false;
+							} else
+							{
+								RightSL = false;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
-							R = false;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								R = false;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								LeftSR = false;
+							} else
+							{
+								RightSR = false;
+							}
+							break;
+						}
 						break;
 						case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
 							Right = false;
@@ -264,14 +447,38 @@ void Controller::SDL3ControllerLoop()
 							Left = false;
 						break;
 						case SDL_GAMEPAD_BUTTON_BACK:
-							Capture = false;
-						break;
+						{
+							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
+							{
+								Minus = false;
+							} else
+							{
+								Capture = false;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_GUIDE:
-							//noop
-						break;
+						{
+							xboxButtonHeldDownStop = std::chrono::high_resolution_clock::now();
+							std::chrono::duration<double> xboxButtonHeldDownDuration = xboxButtonHeldDownStop - xboxButtonHeldDownStart;
+							if(xboxButtonHeldDownDuration >= std::chrono::seconds(3))
+							{
+								std::println("PairButton pressed");
+								PairButton = true;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_START:
-							Home = false;
-						break;
+						{
+							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
+							{
+								Plus = false;
+							} else
+							{
+								Home = false;
+							}
+							break;
+						}
 					}
 					break;
 				}
@@ -373,6 +580,26 @@ void Controller::stopLoops()
 	threadsShouldRun = false;
 }
 
+bool Controller::isConnecting()
+{
+	return connecting;
+}
+
+bool Controller::isConnected()
+{
+	return connected;
+}
+
+bool Controller::isPairing()
+{
+	return pairing;
+}
+
+bool Controller::isPaired()
+{
+	return paired;
+}
+
 char Controller::generateButtonStatusRight()
 {
 	char ret = 0;
@@ -392,13 +619,16 @@ char Controller::generateButtonStatusRight()
 	{
 		ret |= 0x08;
 	}
-	if(RightSR)
+	if(controllerType != ControllerType::ProController)
 	{
-		ret |= 0x10;
-	}
-	if(RightSL)
-	{
-		ret |= 0x20;
+		if(RightSR)
+		{
+			ret |= 0x10;
+		}
+		if(RightSL)
+		{
+			ret |= 0x20;
+		}
 	}
 	if(R)
 	{
@@ -464,13 +694,16 @@ char Controller::generateButtonStatusLeft()
 	{
 		ret |= 0x08;
 	}
-	if(LeftSR)
+	if(controllerType != ControllerType::ProController)
 	{
-		ret |= 0x10;
-	}
-	if(LeftSL)
-	{
-		ret |= 0x20;
+		if(LeftSR)
+		{
+			ret |= 0x10;
+		}
+		if(LeftSL)
+		{
+			ret |= 0x20;
+		}
 	}
 	if(L)
 	{
@@ -498,4 +731,24 @@ char getRandomVibratorNibble()
 		break;
 	}
 	return 0xB0;
+}
+
+void Controller::closeL2capFDsIfOpen()
+{
+	if(l2capFDs.controlSocket >= 0)
+	{
+		close(l2capFDs.controlSocket);
+	}
+	if(l2capFDs.interruptSocket >= 0)
+	{
+		close(l2capFDs.interruptSocket);
+	}
+	if(l2capFDs.controlSocketConnection >= 0)
+	{
+		close(l2capFDs.controlSocketConnection);
+	}
+	if(l2capFDs.interruptSocketConnection >= 0)
+	{
+		close(l2capFDs.interruptSocketConnection);
+	}
 }

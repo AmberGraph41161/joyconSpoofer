@@ -13,6 +13,7 @@ add_executable(
 	src/BluezProfile.cpp
 	src/BluezAgent.cpp
 	src/bluetoothSocket.c
-	src/controllerCommunication.cpp
+	src/Controller.cpp
+	src/BluezDbus.cpp
 )
 target_link_libraries(${PROJECT_NAME} PRIVATE SDBusCpp::sdbus-c++ bluetooth SDL3)

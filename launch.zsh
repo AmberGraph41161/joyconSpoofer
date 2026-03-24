@@ -60,7 +60,7 @@ fi
 echo "$randomMac $(date)" >> resources/bluetoothMacHistory.txt
 sudo btmgmt public-addr "$randomMac"
 
-sleepThisManySecondsToLetThingsCatchUp=3
+sleepThisManySecondsToLetThingsCatchUp=2
 echo "[$0] sleeping $sleepThisManySecondsToLetThingsCatchUp seconds to let things catch up as a hack..."
 for i in {1..$sleepThisManySecondsToLetThingsCatchUp}; do
 	echo "$i Mississippi..."
