@@ -408,10 +408,15 @@ void Controller::communicationLoop()
 							{
 								std::println("Subcommand::SetInputReportMode");
 								inputReportMode = (InputReportMode)interruptSocketReadBuf[12];
+								subcommandReplyBuf[0] = 0x80; //ack
+								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
 							}
 							case Subcommand::TriggerButtonsElapsedTime:
 							{
+								std::println("Subcommand::TriggerButtonsElapsedTime");
+								subcommandReplyBuf[0] = 0x83; //ack
+								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
 							}
 							case Subcommand::GetPageListState:
@@ -442,6 +447,241 @@ void Controller::communicationLoop()
 							case Subcommand::SpiFlashRead:
 							{
 								std::println("Subcommand::SpiFlashRead");
+								uint32_t bigEndianSpiFlashReadMemoryAddress = 0;
+								bigEndianSpiFlashReadMemoryAddress |= interruptSocketReadBuf[12];
+								bigEndianSpiFlashReadMemoryAddress |= ((uint32_t)interruptSocketReadBuf[13] << 8);
+								bigEndianSpiFlashReadMemoryAddress |= ((uint32_t)interruptSocketReadBuf[14] << 16);
+								bigEndianSpiFlashReadMemoryAddress |= ((uint32_t)interruptSocketReadBuf[15] << 24);
+								unsigned char lengthOfSpiFlashRead = interruptSocketReadBuf[16]; //max value of 0x1D
+
+								subcommandReplyBuf[0] = 0x90; //ack
+								subcommandReplyBuf[1] = (char)receivedSubcommand;
+
+								//echo back the spi flash read little endian memory address
+								subcommandReplyBuf[2] = interruptSocketReadBuf[12];
+								subcommandReplyBuf[3] = interruptSocketReadBuf[13];
+								subcommandReplyBuf[4] = interruptSocketReadBuf[14];
+								subcommandReplyBuf[5] = interruptSocketReadBuf[15];
+
+								//echo back the spi flash read data length
+								subcommandReplyBuf[6] = interruptSocketReadBuf[16];
+
+								if(bigEndianSpiFlashReadMemoryAddress == 0x6000)
+								//if(BigEndianSpiFlashReadMemoryAddress == 0x6000 && lengthOfSpiFlashRead == 0x10)
+								{
+									//Serial number in non-extended ASCII
+									//If first byte is >= `x80`, no S/N.
+									//If a byte is `00` `NUL`, skip.
+									//Max 15 chars, if 16 chars last one is skipped.
+									/*
+									std::random_device randomDevice;
+									std::mt19937 mt(randomDevice());
+									std::uniform_int_distribution<int> oneOrTwo{1, 2};
+									std::uniform_int_distribution<char> uppercaseChars{'A', 'Z'};
+									std::uniform_int_distribution<char> integerChars{'0', '9'};
+									for(int x = 0; x < 15; ++x)
+									{
+										subcommandReplyBuf[7 + x] = oneOrTwo(mt) == 1 ? uppercaseChars(mt) : integerChars(mt);
+									}
+									*/
+									for(int x = 0; x < 16; ++x)
+									{
+										//"avoid check" no idea if that means switch is picky about static serial number or not
+										subcommandReplyBuf[7 + x] = 0xFF;
+									}
+								} else if(bigEndianSpiFlashReadMemoryAddress == 0x6050)
+								{
+									//body color RGB
+									subcommandReplyBuf[7] = 0xFF;
+									subcommandReplyBuf[8] = 0xFF;
+									subcommandReplyBuf[9] = 0xFF;
+
+									//buttons color RGB
+									subcommandReplyBuf[10] = 0xFF;
+									subcommandReplyBuf[11] = 0x00;
+									subcommandReplyBuf[12] = 0x00;
+
+									if(controllerType == ControllerType::ProController)
+									{
+										//left grip color RGB
+										subcommandReplyBuf[13] = 0x00;
+										subcommandReplyBuf[14] = 0xFF;
+										subcommandReplyBuf[15] = 0x00;
+
+										//right grip color RGB
+										subcommandReplyBuf[16] = 0x00;
+										subcommandReplyBuf[17] = 0x00;
+										subcommandReplyBuf[18] = 0xFF;
+									} else
+									{
+										//default joycon RGB color
+										subcommandReplyBuf[13] = 0xFF;
+										subcommandReplyBuf[14] = 0xFF;
+										subcommandReplyBuf[15] = 0xFF;
+
+										//default joycon ARGB color
+										subcommandReplyBuf[16] = 0xFF;
+										subcommandReplyBuf[17] = 0xFF;
+										subcommandReplyBuf[18] = 0xFF;
+										subcommandReplyBuf[19] = 0xFF;
+									}
+								} else if(bigEndianSpiFlashReadMemoryAddress == 0x6080 || bigEndianSpiFlashReadMemoryAddress == 0x6098)
+								{
+									//factory sensor and stick device parameters
+									if(controllerType == ControllerType::ProController)
+									{
+										subcommandReplyBuf[7] = 0x50;
+										subcommandReplyBuf[8] = 0xFD;
+										subcommandReplyBuf[9] = 0x00;
+										subcommandReplyBuf[10] = 0x00;
+										subcommandReplyBuf[11] = 0xC6;
+										subcommandReplyBuf[12] = 0x0F;
+									} else
+									{
+										subcommandReplyBuf[7] = 0x5E;
+										subcommandReplyBuf[8] = 0x01;
+										subcommandReplyBuf[9] = 0x00;
+										subcommandReplyBuf[10] = 0x00;
+										if(controllerType == ControllerType::LeftJoycon)
+										{
+											subcommandReplyBuf[11] = 0xF1;
+											subcommandReplyBuf[12] = 0x0F;
+										} else
+										{
+											subcommandReplyBuf[11] = 0x0F;
+											subcommandReplyBuf[12] = 0xF0;
+										}
+									}
+
+									//stick params, unused
+									subcommandReplyBuf[13] = 0x0F;
+									subcommandReplyBuf[14] = 0x30;
+									subcommandReplyBuf[15] = 0x61;
+
+									//stick params, dead zone/range ratio
+									subcommandReplyBuf[16] = controllerType == ControllerType::ProController ? 0x96 : 0xAE;
+									subcommandReplyBuf[17] = 0x30;
+									subcommandReplyBuf[18] = 0xF3;
+
+									//stick params, x/y ?
+									subcommandReplyBuf[16] = 0xD4;
+									subcommandReplyBuf[17] = 0x14;
+									subcommandReplyBuf[18] = 0x54;
+
+									//stick params, x/y ?
+									subcommandReplyBuf[19] = 0x41;
+									subcommandReplyBuf[20] = 0x15;
+									subcommandReplyBuf[21] = 0x54;
+
+									//stick params, x/y ?
+									subcommandReplyBuf[22] = 0xC7;
+									subcommandReplyBuf[23] = 0x79;
+									subcommandReplyBuf[24] = 0x9C;
+
+									//stick params, x/y ?
+									subcommandReplyBuf[25] = 0x33;
+									subcommandReplyBuf[26] = 0x36;
+									subcommandReplyBuf[27] = 0x63;
+								} else if(bigEndianSpiFlashReadMemoryAddress == 0x8010)
+								{
+									//user analog sticks cailbration
+									//null user calibration
+									for(int x = 0; x < 24; ++x)
+									{
+										subcommandReplyBuf[7 + x] = 0xFF;
+									}
+								} else if(bigEndianSpiFlashReadMemoryAddress == 0x603D)
+								{
+									//factory analog stick cailbration
+
+									//left stick
+									if(controllerType != ControllerType::RightJoycon)
+									{
+										subcommandReplyBuf[7] = 0xBA;
+										subcommandReplyBuf[8] = 0xF5;
+										subcommandReplyBuf[9] = 0x62;
+										subcommandReplyBuf[10] = 0x6F;
+										subcommandReplyBuf[11] = 0xC8;
+										subcommandReplyBuf[12] = 0x77;
+										subcommandReplyBuf[13] = 0xED;
+										subcommandReplyBuf[14] = 0x95;
+										subcommandReplyBuf[15] = 0x5B;
+									} else
+									{
+										for(int x = 0; x < 9; ++x)
+										{
+											subcommandReplyBuf[7 + x] = 0xFF;
+										}
+									}
+
+									//right stick calibration
+									if(controllerType != ControllerType::LeftJoycon)
+									{
+										subcommandReplyBuf[16] = 0x16;
+										subcommandReplyBuf[17] = 0xD8;
+										subcommandReplyBuf[18] = 0x7D;
+										subcommandReplyBuf[19] = 0xF2;
+										subcommandReplyBuf[20] = 0xB5;
+										subcommandReplyBuf[21] = 0x5F;
+										subcommandReplyBuf[22] = 0x86;
+										subcommandReplyBuf[23] = 0x65;
+										subcommandReplyBuf[24] = 0x5E;
+									} else
+									{
+										for(int x = 0; x < 9; ++x)
+										{
+											subcommandReplyBuf[16 + x] = 0xFF;
+										}
+									}
+
+									//spacer byte
+									subcommandReplyBuf[25] = 0xFF;
+
+									//body colors
+									subcommandReplyBuf[26] = 0xFF;
+									subcommandReplyBuf[27] = 0xFF;
+									subcommandReplyBuf[28] = 0xFF;
+
+									//buttons color RGB
+									subcommandReplyBuf[29] = 0xFF;
+									subcommandReplyBuf[30] = 0x00;
+									subcommandReplyBuf[31] = 0x00;
+								} else if(bigEndianSpiFlashReadMemoryAddress == 0x6020)
+								{
+									//Acceleration origin position
+									subcommandReplyBuf[7] = 0xD3;
+									subcommandReplyBuf[8] = 0xFF;
+									subcommandReplyBuf[9] = 0xD5;
+									subcommandReplyBuf[10] = 0xFF;
+									subcommandReplyBuf[11] = 0x55;
+									subcommandReplyBuf[12] = 0x01;
+
+									//Acceleration sensitivity coefficient
+									subcommandReplyBuf[13] = 0x00;
+									subcommandReplyBuf[14] = 0x40;
+									subcommandReplyBuf[15] = 0x00;
+									subcommandReplyBuf[16] = 0x40;
+									subcommandReplyBuf[17] = 0x00;
+									subcommandReplyBuf[18] = 0x40;
+
+									//Gyro origin when still
+									subcommandReplyBuf[19] = 0x19;
+									subcommandReplyBuf[20] = 0x00;
+									subcommandReplyBuf[21] = 0xDD;
+									subcommandReplyBuf[22] = 0xFF;
+									subcommandReplyBuf[23] = 0xDC;
+									subcommandReplyBuf[24] = 0xFF;
+
+									//Gyro sensitivity coefficient
+									subcommandReplyBuf[25] = 0x3B;
+									subcommandReplyBuf[26] = 0x34;
+									subcommandReplyBuf[27] = 0x3B;
+									subcommandReplyBuf[28] = 0x34;
+									subcommandReplyBuf[29] = 0x3B;
+									subcommandReplyBuf[30] = 0x34;
+								}
+
+								//switch shouldn't try to access out of range memory?
 								break;
 							}
 							case Subcommand::SpiFlashWrite:
@@ -492,6 +732,8 @@ void Controller::communicationLoop()
 							{
 								std::println("Subcommand::SetPlayerLights");
 								playerLight = (PlayerLight)interruptSocketReadBuf[12];
+								subcommandReplyBuf[0] = 0x80; //ack
+								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
 							}
 							case Subcommand::GetPlayerLights:
@@ -507,6 +749,9 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::EnableIMU:
 							{
+								std::println("Subcommand::EnableIMU");
+								subcommandReplyBuf[0] = 0x80; //ack
+								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
 							}
 							case Subcommand::Set_IMU_Sensitivity:
@@ -523,6 +768,9 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::EnableVibration:
 							{
+								std::println("Subcommand::EnableVibration");
+								subcommandReplyBuf[0] = 0x80; //ack
+								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
 							}
 							case Subcommand::GetRegulatedVoltage:
@@ -550,7 +798,11 @@ void Controller::communicationLoop()
 					case OutputReport::NFC_IR_MCU_FW_UpdatePacket:
 					break;
 					case OutputReport::RumbleOnly:
-					break;
+					{
+						//noop
+						//don't respond?
+						break;
+					}
 					case OutputReport::NFC_IR_MCU_FW_RequestSpecificData:
 					break;
 					case OutputReport::Unknown:
