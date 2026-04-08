@@ -6,7 +6,7 @@
 class BluezProfile
 {
 public:
-	BluezProfile(sdbus::IConnection& systemBusConnection);
+	BluezProfile(sdbus::IConnection& systemBusConnection, std::string registerProfileName);
 
 	sdbus::InterfaceName getInferfaceName();
 	sdbus::ObjectPath getObjectPath();
@@ -14,17 +14,20 @@ public:
 	std::string getName();
 	std::string getServiceRecord();
 	std::string getRandomUUID();
+	std::string getControllerUUID();
 
 private:
-	std::string name = "Pro Controller"; //{ "Joy-Con (L)", 0x01 }, { "Joy-Con (R)", 0x02 }, { "Pro Controller", 0x03 }
+	const std::string HIDServiceUUID = "00001000-0000-1000-8000-00805f9b34fb";
+	//const std::string HIDServiceUUID = "00001124-0000-1000-8000-00805f9b34fb";
+
+	std::string name;
 	std::unique_ptr<sdbus::IObject> bluezProfile;
 	sdbus::InterfaceName bluezProfileInterfaceName{"org.bluez.Profile1"};
 	sdbus::ObjectPath bluezProfileObjectPath{"/org/bluez/joyconSpooferProfile"};
 	std::map<std::string, sdbus::Variant> options =
 	{
 		{ "Name", sdbus::Variant{name} },
-		//{ "Service", sdbus::Variant{"00001124-0000-1000-8000-00805f9b34fb"} },
-		{ "Service", sdbus::Variant{"00001000-0000-1000-8000-00805f9b34fb"} },
+		{ "Service", sdbus::Variant{HIDServiceUUID} },
 		{ "Role", sdbus::Variant{"server"} },
 		//{ "Channel", sdbus::Variant{uint16_t{0}} },
 		//{ "PSM", sdbus::Variant{uint16_t{0}} },

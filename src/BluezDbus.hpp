@@ -11,19 +11,41 @@
 #include "BluezAgent.hpp"
 #include "BluezProfile.hpp"
 
+//as of Monday, March 23, 2026, 12:10:32
+//yeah idk either. This is a horrendus data type
+//"https://dbus.freedesktop.org/doc/dbus-specification.html#standard-interfaces-objectmanager"
+using ManagedObjects =
+std::map
+<
+	sdbus::ObjectPath,
+	std::map
+	<
+		std::string,
+		std::map
+		<
+			std::string,
+			sdbus::Variant
+		>
+	>
+>;
+
 class BluezDbus
 {
 public:
-	BluezDbus();
+	BluezDbus(std::string registerProfileName);
 	~BluezDbus();
 	bool setDiscoverable(bool on);
 	bool setPairable(bool on);
 	bool setBluetoothClassOfDeviceToGamepadJoystick();
+	bool removeAllSavedDevices();
 	std::string getTrustAndSaveConnectedDeviceMac();
+	std::string getSavedPairedSwitchMacFilePath();
 
 private:
 	const std::string printPrefix = "[BluezDbus]";
+	const std::string pairedSavedSwitchMacFilePath = "resources/pairedSwitchMac.txt";
 
+	bool getManagedObjects(ManagedObjects& managedObjects);
 	void printSdbusError(sdbus::Error& error);
 
 	std::unique_ptr<sdbus::IConnection> systemBusConnection;
@@ -40,6 +62,7 @@ private:
 	std::unique_ptr<sdbus::IProxy> bluezAgentManagerProxy;
 
 	std::unique_ptr<BluezProfile> bluezProfile;
+	sdbus::InterfaceName bluezProfileInterfaceName{"org.bluez.Profile1"};
 	sdbus::InterfaceName bluezProfileManagerInterfaceName{"org.bluez.ProfileManager1"};
 	sdbus::ObjectPath bluezProfileManagerObjectPath{"/org/bluez"};
 	std::unique_ptr<sdbus::IProxy> bluezProfileManagerProxy;
@@ -48,8 +71,6 @@ private:
 	sdbus::InterfaceName freedesktopObjectManagerInterfaceName{"org.freedesktop.DBus.ObjectManager"};
 	sdbus::ObjectPath freedesktopObjectManagerObjectPath{"/"};
 	std::unique_ptr<sdbus::IProxy> freedesktopObjectManagerProxy;
-
-	std::string connectedDeviceMac = "";
 };
 
 #endif //BLUEZDBUS_HPP

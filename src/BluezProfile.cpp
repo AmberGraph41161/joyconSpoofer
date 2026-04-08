@@ -6,8 +6,10 @@
 #include <print>
 #include <sdbus-c++/sdbus-c++.h>
 
-BluezProfile::BluezProfile(sdbus::IConnection& systemBusConnection)
+BluezProfile::BluezProfile(sdbus::IConnection& systemBusConnection, std::string registerProfileName)
+	: name(registerProfileName)
 {
+
 	bluezProfile = sdbus::createObject(systemBusConnection, bluezProfileObjectPath);
 	bluezProfile->addVTable
 	(
@@ -137,4 +139,9 @@ std::string BluezProfile::getRandomUUID()
 
 	std::println("randomly generated bluetooth profile UUID: {}", returnString);
 	return returnString;
+}
+
+std::string BluezProfile::getControllerUUID()
+{
+	return HIDServiceUUID;
 }

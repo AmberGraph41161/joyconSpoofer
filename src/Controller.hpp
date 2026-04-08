@@ -1,5 +1,4 @@
 #ifndef CONTROLLER_HPP
-#define CONTROLLER_HPP
 
 #include <atomic>
 #include <thread>
@@ -11,38 +10,72 @@
 
 enum class ControllerType
 {
-	LeftJoycon,
-	RightJoycon,
-	ProController
+	LeftJoycon = 0x01,
+	RightJoycon = 0x02,
+	ProController = 0x03
+};
+
+enum class InputReportMode
+{
+	ActivePolling_NFC_IR_CameraData = 0x00,
+	ActivePolling_NFC_IR_MCU_ConfigurationData = 0x01,
+	ActivePolling_NFC_IR_DataAndConfiguration = 0x02,
+	ActivePolling_IR_CameraData = 0x03,
+	MCU_UpdateStateReport = 0x23,
+	StandardFullMode = 0x30,
+	NFC_IR_Mode = 0x31,
+	UknownMode1 = 0x33,
+	UknownMode2 = 0x35,
+	Simple_HID_Mode = 0x3F
+};
+
+enum class PlayerLight
+{
+	Player1 = 0b00000001,
+	Player2 = 0b00000011,
+	Player3 = 0b00000111,
+	Player4 = 0b00001111,
+	FlashPlayer1 = 0b00010000,
+	FlashPlayer2 = 0b00110000,
+	FlashPlayer3 = 0b01110000,
+	FlashPlayer4 = 0b11110000,
 };
 
 class Controller
 {
 public:
-	Controller(ControllerType controllerType, BluezDbus& bluezDbus);
+	Controller(ControllerType controllerType);
 	~Controller();
 	void stopLoops();
 
+	void togglePairLoop();
+	void startConnecting();
+	void startPairing();
 	bool isConnecting();
 	bool isConnected();
 	bool isPairing();
 	bool isPaired();
 
 private:
+	const std::string printPrefix = "[Controller]";
+
 	ControllerType controllerType;
-	BluezDbus& bluezDbus;
+	InputReportMode inputReportMode = InputReportMode::Simple_HID_Mode;
+	PlayerLight playerLight;
+	std::unique_ptr<BluezDbus> bluezDbus;
 
 	std::atomic<bool> connecting = false;
 	std::atomic<bool> connected = false;
 	std::atomic<bool> pairing = false;
 	std::atomic<bool> paired = false;
+	std::atomic<bool> pairLoopOnL2CapEOF = false;
 
-	const int gamepadAxisDeadZone = 100;
-	const int gamepadJoystickDeadZone = 100;
-	std::atomic<short> gamepadLeftJoystickX = 0;
-	std::atomic<short> gamepadLeftJoystickY = 0;
-	std::atomic<short> gamepadRightJoystickX = 0;
-	std::atomic<short> gamepadRightJoystickY = 0;
+	const int axisDeadZone = 100;
+	const int joystickDeadZone = 100;
+	std::atomic<int16_t> leftJoystickX = 0;
+	std::atomic<int16_t> leftJoystickY = 0;
+	std::atomic<int16_t> rightJoystickX = 0;
+	std::atomic<int16_t> rightJoystickY = 0;
 
 	std::atomic<bool> xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = true;
 	std::chrono::time_point<std::chrono::high_resolution_clock> xboxButtonHeldDownStart;
@@ -95,6 +128,9 @@ private:
 	const int l2capTimeoutSeconds = 10;
 	const int l2capTimeoutMicroseconds = 0;
 	L2capFileDescriptors l2capFDs;
+
+	std::string pairedSwitchMac = "";
+	std::array<int, 6> getBigEndianPairedSwitchMac();
 };
 
 #endif //CONTROLLER_HPP

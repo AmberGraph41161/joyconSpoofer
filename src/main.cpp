@@ -10,7 +10,6 @@
 
 #include <sdbus-c++/sdbus-c++.h>
 
-#include "BluezDbus.hpp"
 #include "Controller.hpp"
 
 static bool sigintTwice = false;
@@ -36,8 +35,9 @@ int main()
 	}
 	signal(SIGINT, signalHandle);
 
-	BluezDbus bluezDbus;
-	Controller controller(ControllerType::ProController, bluezDbus);
+	Controller controller(ControllerType::ProController);
+	//Controller controller(ControllerType::LeftJoycon);
+	//Controller controller(ControllerType::RightJoycon);
 
 	std::string getlineString;
 	std::println("type \"quit\" or \"exit\" to safely exit program");
@@ -49,7 +49,9 @@ int main()
 		{
 			std::println("type \"quit\" or \"exit\" to safely exit program");
 			std::println("type \"status\" to check spoofed controller status");
-			std::print("{} > ", printPrefix);
+			std::println("type \"connect\" to start connecting");
+			std::println("type \"pair\" to start pairing");
+			std::println("type \"ploop\" to start toggle pairing loop on L2Cap receive EOF");
 		} else if
 		(
 			getlineString.find("quit") != std::string::npos ||
@@ -65,6 +67,15 @@ int main()
 			std::println("{} Controller connected: {}", printPrefix, controller.isConnected());
 			std::println("{} Controller pairing: {}", printPrefix, controller.isPairing());
 			std::println("{} Controller paired: {}", printPrefix, controller.isPaired());
+		} else if(getlineString.find("connect") != std::string::npos)
+		{
+			controller.startConnecting();
+		} else if(getlineString.find("pair") != std::string::npos)
+		{
+			controller.startPairing();
+		} else if(getlineString.find("ploop") != std::string::npos)
+		{
+			controller.togglePairLoop();
 		} else
 		{
 			std::println("uknown command");
