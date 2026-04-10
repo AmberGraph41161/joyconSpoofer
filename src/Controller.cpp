@@ -1,5 +1,6 @@
 #include "Controller.hpp"
 
+#include <limits>
 #include <memory>
 #include <thread>
 #include <chrono>
@@ -258,7 +259,8 @@ void Controller::communicationLoop()
 				std::println("{} attempting reconnection...", printPrefix);
 				if(controllerType == ControllerType::ProController)
 				{
-					HzCurrentCommunicationRate = Hz120InMicroseconds;
+					//HzCurrentCommunicationRate = Hz120InMicroseconds; //too fast idk why either
+					HzCurrentCommunicationRate = Hz60InMicroseconds;
 				} else
 				{
 					HzCurrentCommunicationRate = Hz60InMicroseconds;
@@ -372,6 +374,7 @@ void Controller::communicationLoop()
 			//parse outputReport
 			if(interruptSocketConnectionReadRet >= 1)
 			{
+				/*
 				std::println("Switch Message:");
 				std::print("Payload: ");
 				for(int x = 0; x <= 10; ++x)
@@ -386,6 +389,7 @@ void Controller::communicationLoop()
 				}
 				std::println();
 				std::println("------------------------------------------------------------------------------------------------------------------------");
+				*/
 
 				switch((OutputReport)interruptSocketReadBuf[1])
 				{
@@ -643,7 +647,7 @@ void Controller::communicationLoop()
 									}
 								} else if(bigEndianSpiFlashReadMemoryAddress == (uint32_t)SpiFlashReadMemoryAddress::FactoryAnalogStickCalibrationAndcolors)
 								{
-									//factory analog stick cailbration
+									//factory analog stick calibration
 
 									//left stick
 									if(controllerType != ControllerType::RightJoycon)
@@ -903,15 +907,79 @@ void Controller::communicationLoop()
 				inputReportBuf[5] = generateButtonStatusShared();
 				inputReportBuf[6] = generateButtonStatusLeft();
 
+				//magic stick calibration numbers. Find out where these come from. Friday, April 10, 2026, 00:40:03
+				const int16_t leftStickCalibrationCenterX = 2159;
+				const int16_t leftStickCalibrationCenterY = 1916;
+				const int16_t leftStickCalibrationMinX = -1466;
+				const int16_t leftStickCalibrationMaxX = 1517;
+				const int16_t leftStickCalibrationMinY = -1583;
+				const int16_t leftStickCalibrationMaxY = 1465;
+
+				const int16_t rightStickCalibrationCenterX = 2070;
+				const int16_t rightStickCalibrationCenterY = 2013;
+				const int16_t rightStickCalibrationMinX = -1522;
+				const int16_t rightStickCalibrationMaxX = 1414;
+				const int16_t rightStickCalibrationMinY = -1531;
+				const int16_t rightStickCalibrationMaxY = 1510;
+
 				//left analog stick data
-				inputReportBuf[7] = leftJoystickX & 0xFF;
-				inputReportBuf[8] = ((leftJoystickY & 0xF) << 4) + (leftJoystickX >> 8);
-				inputReportBuf[9] = leftJoystickY >> 4;
+				double leftJoystickXRatio = ((double)leftJoystickX / std::numeric_limits<int16_t>::max());
+				double leftJoystickYRatio = -1 * (double)leftJoystickY / std::numeric_limits<int16_t>::max(); //??? joycon inverts already inverted y axis...? Friday, April 10, 2026, 00:51:30
+
+				uint16_t leftJoystickXInJoyconFormat;
+				if(leftJoystickXRatio < 0)
+				{
+					leftJoystickXInJoyconFormat = (std::abs(leftJoystickXRatio) * leftStickCalibrationMinX) + leftStickCalibrationCenterX;
+				} else
+				{
+					leftJoystickXInJoyconFormat = (std::abs(leftJoystickXRatio) * leftStickCalibrationMaxX) + leftStickCalibrationCenterX;
+				}
+				uint16_t leftJoystickYInJoyconFormat;
+				if(leftJoystickYRatio < 0)
+				{
+					leftJoystickYInJoyconFormat = (std::abs(leftJoystickYRatio) * leftStickCalibrationMinY) + leftStickCalibrationCenterY;
+				} else
+				{
+					leftJoystickYInJoyconFormat = (std::abs(leftJoystickYRatio) * leftStickCalibrationMaxY) + leftStickCalibrationCenterY;
+				}
+
+				inputReportBuf[7] = leftJoystickXInJoyconFormat & 0xFF;
+				inputReportBuf[8] = ((leftJoystickYInJoyconFormat & 0xF) << 4) + (leftJoystickXInJoyconFormat >> 8);
+				inputReportBuf[9] = leftJoystickYInJoyconFormat >> 4;
 
 				//right analog stick data
-				inputReportBuf[10] = rightJoystickX & 0xFF;
-				inputReportBuf[11] = ((rightJoystickY & 0xF) << 4) + (rightJoystickX >> 8);
-				inputReportBuf[12] = rightJoystickY >> 4;
+				double rightJoystickXRatio = (double)rightJoystickX / std::numeric_limits<int16_t>::max();
+				double rightJoystickYRatio = -1 * (double)rightJoystickY / std::numeric_limits<int16_t>::max();
+				uint16_t rightJoystickXInJoyconFormat;
+				if(rightJoystickXRatio < 0)
+				{
+					rightJoystickXInJoyconFormat = (std::abs(rightJoystickXRatio) * rightStickCalibrationMinX) + rightStickCalibrationCenterX;
+				} else
+				{
+					rightJoystickXInJoyconFormat = (std::abs(rightJoystickXRatio) * rightStickCalibrationMaxX) + rightStickCalibrationCenterX;
+				}
+				uint16_t rightJoystickYInJoyconFormat;
+				if(rightJoystickYRatio < 0)
+				{
+					rightJoystickYInJoyconFormat = (std::abs(rightJoystickYRatio) * rightStickCalibrationMinY) + rightStickCalibrationCenterY;
+				} else
+				{
+					rightJoystickYInJoyconFormat = (std::abs(rightJoystickYRatio) * rightStickCalibrationMaxY) + rightStickCalibrationCenterY;
+				}
+
+				inputReportBuf[10] = rightJoystickXInJoyconFormat & 0xFF;
+				inputReportBuf[11] = ((rightJoystickYInJoyconFormat & 0xF) << 4) + (rightJoystickXInJoyconFormat >> 8);
+				inputReportBuf[12] = rightJoystickYInJoyconFormat >> 4;
+
+				std::println("-------------------------------------------------------------------------------------");
+				std::println("leftJoystickXRatio: {}", leftJoystickXRatio);
+				std::println("leftJoystickYRatio: {}", leftJoystickYRatio);
+				std::println("rightJoystickXRatio: {}", rightJoystickXRatio);
+				std::println("rightJoystickYRatio: {}", rightJoystickYRatio);
+				std::println("leftJoystickXInJoyconFormat: {}", leftJoystickXInJoyconFormat);
+				std::println("leftJoystickYInJoyconFormat: {}", leftJoystickYInJoyconFormat);
+				std::println("rightJoystickXInJoyconFormat: {}", rightJoystickXInJoyconFormat);
+				std::println("rightJoystickYInJoyconFormat: {}", rightJoystickYInJoyconFormat);
 
 				inputReportBuf[13] = vibratorByte;
 
@@ -1028,16 +1096,20 @@ void Controller::communicationLoop()
 				inputReportBuf[12] = 0x80;
 
 				//left analog stick data
-				inputReportBuf[13] = (char)leftJoystickX;
-				inputReportBuf[14] = (char)(leftJoystickX >> 8);
-				inputReportBuf[15] = (char)leftJoystickY;
-				inputReportBuf[16] = (char)(leftJoystickY >> 8);
+				uint16_t leftJoystickXInJoyconFormat = leftJoystickX + std::numeric_limits<int16_t>::max();
+				uint16_t leftJoystickYInJoyconFormat = leftJoystickY + std::numeric_limits<int16_t>::max();
+				inputReportBuf[13] = (char)leftJoystickXInJoyconFormat;
+				inputReportBuf[14] = (char)(leftJoystickXInJoyconFormat >> 8);
+				inputReportBuf[15] = (char)leftJoystickYInJoyconFormat;
+				inputReportBuf[16] = (char)(leftJoystickYInJoyconFormat >> 8);
 
 				//right analog stick data
-				inputReportBuf[17] = (char)rightJoystickX;
-				inputReportBuf[18] = (char)(rightJoystickX >> 8);
-				inputReportBuf[19] = (char)rightJoystickY;
-				inputReportBuf[20] = (char)(rightJoystickY >> 8);
+				uint16_t rightJoystickXInJoyconFormat = rightJoystickX + std::numeric_limits<int16_t>::max();
+				uint16_t rightJoystickYInJoyconFormat = rightJoystickY + std::numeric_limits<int16_t>::max();
+				inputReportBuf[17] = (char)rightJoystickXInJoyconFormat;
+				inputReportBuf[18] = (char)(rightJoystickXInJoyconFormat >> 8);
+				inputReportBuf[19] = (char)rightJoystickYInJoyconFormat;
+				inputReportBuf[20] = (char)(rightJoystickYInJoyconFormat >> 8);
 			}
 
 			if

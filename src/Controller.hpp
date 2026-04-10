@@ -90,7 +90,7 @@ private:
 	std::atomic<bool> pairLoopOnL2CapEOF = false;
 
 	const int axisDeadZone = 100;
-	const int joystickDeadZone = 100;
+	const int joystickDeadZone = 0;
 	std::atomic<int16_t> leftJoystickX = 0;
 	std::atomic<int16_t> leftJoystickY = 0;
 	std::atomic<int16_t> rightJoystickX = 0;
