@@ -27,12 +27,6 @@ while [ $(pidof bluetoothd) ]; do
 	sleep 1
 done
 
-echo "[$0] disabling wireplumber"
-systemctl --user disable --now wireplumber
-while [ $(pidof wireplumber) ]; do
-	sleep 1
-done
-
 echo "[$0] enabling bluetooth with no plugins"
 sudo /usr/lib/bluetooth/bluetoothd -P '*' &
 while [ ! $(pidof bluetoothd) ]; do
@@ -88,8 +82,5 @@ sudo btmgmt public-addr "$currentMac"
 
 echo "[$0] starting regular bluetooth systemd service"
 sudo systemctl enable --now bluetooth
-
-echo "[$0] starting wireplumber"
-systemctl --user enable --now wireplumber
 
 echo "[$0] done!"

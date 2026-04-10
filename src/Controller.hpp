@@ -56,9 +56,8 @@ public:
 	~Controller();
 	void stopLoops();
 
-	void togglePairLoop();
-	void startConnecting();
-	void startPairing();
+	bool connectToSwitch();
+	bool pairToSwitch();
 	bool isConnecting();
 	bool isConnected();
 	bool isPairing();
@@ -87,7 +86,6 @@ private:
 	std::atomic<bool> connected = false;
 	std::atomic<bool> pairing = false;
 	std::atomic<bool> paired = false;
-	std::atomic<bool> pairLoopOnL2CapEOF = false;
 
 	const int axisDeadZone = 100;
 	const int joystickDeadZone = 0;
@@ -99,6 +97,12 @@ private:
 	std::atomic<bool> xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = true;
 	std::chrono::time_point<std::chrono::high_resolution_clock> xboxButtonHeldDownStart;
 	std::chrono::time_point<std::chrono::high_resolution_clock> xboxButtonHeldDownStop;
+
+	const std::chrono::microseconds Hz15InMicroseconds{66666}; //66666.66667
+	const std::chrono::microseconds Hz60InMicroseconds{16666}; //16666.66667
+	const std::chrono::microseconds Hz120InMicroseconds{8333}; //8333.333333
+	const std::chrono::microseconds joyconTimerTickRateMicroseconds{4960}; //4.96 milliseconds
+	std::atomic<std::chrono::microseconds> HzCurrentCommunicationRate = Hz15InMicroseconds;
 
 	//right
 	std::atomic<bool> Y = false;
@@ -151,7 +155,7 @@ private:
 	std::thread SDL3ControllerThread;
 
 	void closeL2capFDsIfOpen();
-	const int l2capTimeoutSeconds = 10;
+	const int l2capTimeoutSeconds = 5;
 	const int l2capTimeoutMicroseconds = 0;
 	L2capFileDescriptors l2capFDs;
 

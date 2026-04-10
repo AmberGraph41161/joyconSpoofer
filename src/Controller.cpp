@@ -129,7 +129,6 @@ Controller::Controller(ControllerType controllerType)
 {
 	if(controllerType == ControllerType::ProController)
 	{
-		//{ "Joy-Con (L)", 0x01 }, { "Joy-Con (R)", 0x02 }, { "Pro Controller", 0x03 }
 		bluezDbus = std::make_unique<BluezDbus>("Pro Controller");
 	} else if(controllerType == ControllerType::LeftJoycon)
 	{
@@ -206,130 +205,25 @@ void Controller::communicationLoop()
 	bool requestDeviceInfoReceivedAtLeastOnce = false;
 	char vibratorByte = getRandomVibratorNibble();
 
-	const std::chrono::microseconds Hz15InMicroseconds{66666}; //66666.66667
-	const std::chrono::microseconds Hz60InMicroseconds{16666}; //16666.66667
-	const std::chrono::microseconds Hz120InMicroseconds{8333}; //8333.333333
-	const std::chrono::microseconds joyconTimerTickRateMicroseconds{4960}; //4.96 milliseconds
-	std::chrono::microseconds HzCurrentCommunicationRate = Hz15InMicroseconds;
-
+	int reconnectionAttempts = 0;
 	unsigned char overflowClockTicks = 0;
 	while(threadsShouldRun)
 	{
 		std::chrono::time_point<std::chrono::high_resolution_clock> overflowClockStart = std::chrono::high_resolution_clock::now();
-		std::chrono::time_point<std::chrono::high_resolution_clock> shouldSendMessageAtTimePoint = overflowClockStart + HzCurrentCommunicationRate;
+		std::chrono::time_point<std::chrono::high_resolution_clock> shouldSendMessageAtTimePoint = overflowClockStart + HzCurrentCommunicationRate.load();
 
 		pollfd pollFDs[2];
 		int nPollFDs = 2;
 		int pollTimeoutMilliseconds = 0;
-		pollFDs[0].fd = l2capFDs.interruptSocketConnection;
+		pollFDs[0].fd = l2capFDs.interruptSocket;
 		pollFDs[0].events = POLLIN;
-		pollFDs[1].fd = l2capFDs.controlSocketConnection;
+		pollFDs[1].fd = l2capFDs.controlSocket;
 		pollFDs[1].events = POLLIN;
 
-		if(PairButton)
+		if(!connected)
 		{
-			PairButton = false;
-
-			bluezDbus->removeAllSavedDevices();
-			closeL2capFDsIfOpen();
-
-			std::fstream write;
-			write.open(bluezDbus->getSavedPairedSwitchMacFilePath(), std::fstream::out | std::fstream::trunc);
-			if(write.fail())
-			{
-				std::println(stderr, "{} failed to clean file {}", printPrefix, bluezDbus->getSavedPairedSwitchMacFilePath());
-			}
-			pairedSwitchMac = "";
-
-			connected = false;
-			connecting = false;
-			paired = false;
-			pairing = true;
-		}
-
-		if
-		(
-			(!paired && pairing) ||
-			(!connected && connecting) ||
-			(paired && connecting)
-		)
-		{
-			if(paired && connecting)
-			{
-				std::println("{} attempting reconnection...", printPrefix);
-				if(controllerType == ControllerType::ProController)
-				{
-					//HzCurrentCommunicationRate = Hz120InMicroseconds; //too fast idk why either
-					HzCurrentCommunicationRate = Hz60InMicroseconds;
-				} else
-				{
-					HzCurrentCommunicationRate = Hz60InMicroseconds;
-				}
-			}
-			std::println("{} {}...", printPrefix, pairing ? "pairing" : "connecting");
-			std::println("{} l2capTimeoutSeconds: {}", printPrefix, l2capTimeoutSeconds);
-			std::println("{} l2capTimeoutMicroseconds: {}", printPrefix, l2capTimeoutMicroseconds);
-			std::future<L2capFileDescriptors> futureL2capFDs = std::async
-			(
-				getBluetoothL2capSocketFileDescriptors,
-				l2capTimeoutSeconds,
-				l2capTimeoutMicroseconds,
-				pairedSwitchMac.size() == 0 ? nullptr : pairedSwitchMac.c_str() //ugly. fix later. Thursday, April 09, 2026, 12:44:20
-			);
-			std::this_thread::sleep_for(std::chrono::milliseconds(200)); //idk. Weird race condition where l2cap sockets need to be open before discoverable and pairable, Tuesday, March 24, 2026, 00:10:29
-
-			//discoverable and pairable dbus calls reset class of device for some reason, as of Monday, March 23, 2026, 23:53:58
-			bluezDbus->setDiscoverable(true);
-			if(pairing)
-			{
-				bluezDbus->setPairable(true);
-			}
-
-			std::this_thread::sleep_for(std::chrono::milliseconds(200)); //hack. Wait, otherwise other dbus calls reset device class for some reason
-			if(bluezDbus->setBluetoothClassOfDeviceToGamepadJoystick())
-			{
-				std::println("{} bluetooth device class change to Gamepad/Joystick", printPrefix);
-			} else
-			{
-				std::println(stderr, "{} failed to bluetooth device class change to Gamepad/Joystick", printPrefix);
-			}
-
-			l2capFDs = futureL2capFDs.get();
-
-			bool timedOut = false;
-			if
-			(
-				l2capFDs.controlSocket == -1 ||
-				l2capFDs.controlSocketConnection == -1 ||
-				l2capFDs.interruptSocket == -1 ||
-				l2capFDs.interruptSocketConnection == -1
-			)
-			{
-				timedOut = true;
-				std::println("{} timed-out while trying to {} to switch", printPrefix, pairing ? "pair" : "connect");
-			} else
-			{
-				paired = true;
-				connected = true;
-				std::println("{} {} to switch", printPrefix, pairing ? "paired" : "connected");
-			}
-
-			if(pairing)
-			{
-				bluezDbus->setPairable(false);
-				if(!timedOut)
-				{
-					pairedSwitchMac = bluezDbus->getTrustAndSaveConnectedDeviceMac();
-					std::println("{} trusted device {}", printPrefix, pairedSwitchMac);
-				}
-			}
-			bluezDbus->setDiscoverable(false);
-
-			pairing = false;
-			connecting = false;
-		}
-
-		if(connected)
+			std::this_thread::sleep_for(Hz15InMicroseconds);
+		} else
 		{
 			char interruptSocketReadBuf[64];
 			char controlSocketReadBuf[64];
@@ -345,25 +239,34 @@ void Controller::communicationLoop()
 			{
 				if(pollFDs[0].revents & POLLIN)
 				{
-					interruptSocketConnectionReadRet = read(l2capFDs.interruptSocketConnection, interruptSocketReadBuf, sizeof(interruptSocketReadBuf));
+					interruptSocketConnectionReadRet = read(l2capFDs.interruptSocket, interruptSocketReadBuf, sizeof(interruptSocketReadBuf));
 				}
 				if(pollFDs[1].revents & POLLIN)
 				{
-					controlSocketConnectionReadRet = read(l2capFDs.controlSocketConnection, controlSocketReadBuf, sizeof(controlSocketReadBuf));
+					controlSocketConnectionReadRet = read(l2capFDs.controlSocket, controlSocketReadBuf, sizeof(controlSocketReadBuf));
 				}
 			}
 
 			if(interruptSocketConnectionReadRet == 0 || controlSocketConnectionReadRet == 0)
 			{
 				std::println("{} EOF reached! closing l2cap sockets", printPrefix);
-				connected = false;
 				closeL2capFDsIfOpen();
-				if(pairLoopOnL2CapEOF)
+				connected = false;
+
+				std::println("{} attempting reconnection...", printPrefix);
+				while(reconnectionAttempts < 2 && threadsShouldRun)
 				{
-					PairButton = true;
+					std::println("{} reconnection attempt: {}", printPrefix, reconnectionAttempts);
+					if(connectToSwitch())
+					{
+						reconnectionAttempts = 0;
+						std::println("{} reconnection attempts successful!", printPrefix);
+						break;
+					}
+					++reconnectionAttempts;
 				}
-				connecting = true; //bad bad bad, fix later since bad loop, but works for now Thursday, April 09, 2026, 23:19:22
-				continue;
+				std::println("{} failed reconnection after {} attempts", printPrefix, reconnectionAttempts);
+				reconnectionAttempts = 0;
 			}
 
 			char subcommandReplyBuf[36];
@@ -374,23 +277,6 @@ void Controller::communicationLoop()
 			//parse outputReport
 			if(interruptSocketConnectionReadRet >= 1)
 			{
-				/*
-				std::println("Switch Message:");
-				std::print("Payload: ");
-				for(int x = 0; x <= 10; ++x)
-				{
-					std::print("0x{:02X}, ", interruptSocketReadBuf[x]);
-				}
-				std::println();
-				std::print("Subcommand: ");
-				for(int x = 11; x < 50; ++x)
-				{
-					std::print("0x{:02X}, ", interruptSocketReadBuf[x]);
-				}
-				std::println();
-				std::println("------------------------------------------------------------------------------------------------------------------------");
-				*/
-
 				switch((OutputReport)interruptSocketReadBuf[1])
 				{
 					case OutputReport::RumbleAndSubcommand:
@@ -447,13 +333,15 @@ void Controller::communicationLoop()
 								inputReportMode = (InputReportMode)interruptSocketReadBuf[12];
 								if(inputReportMode == InputReportMode::StandardFullMode)
 								{
+									/* overloads switch on 'change grip/order menu', so switch communication rate after reconnection? Friday, April 10, 2026, 13:11:04
 									if(controllerType == ControllerType::ProController)
 									{
-										//HzCurrentCommunicationRate = Hz120InMicroseconds;
+										HzCurrentCommunicationRate = Hz120InMicroseconds;
 									} else
 									{
-										//HzCurrentCommunicationRate = Hz60InMicroseconds;
+										HzCurrentCommunicationRate = Hz60InMicroseconds;
 									}
+									*/
 								} else if(inputReportMode == InputReportMode::Simple_HID_Mode)
 								{
 									HzCurrentCommunicationRate = Hz15InMicroseconds;
@@ -971,16 +859,6 @@ void Controller::communicationLoop()
 				inputReportBuf[11] = ((rightJoystickYInJoyconFormat & 0xF) << 4) + (rightJoystickXInJoyconFormat >> 8);
 				inputReportBuf[12] = rightJoystickYInJoyconFormat >> 4;
 
-				std::println("-------------------------------------------------------------------------------------");
-				std::println("leftJoystickXRatio: {}", leftJoystickXRatio);
-				std::println("leftJoystickYRatio: {}", leftJoystickYRatio);
-				std::println("rightJoystickXRatio: {}", rightJoystickXRatio);
-				std::println("rightJoystickYRatio: {}", rightJoystickYRatio);
-				std::println("leftJoystickXInJoyconFormat: {}", leftJoystickXInJoyconFormat);
-				std::println("leftJoystickYInJoyconFormat: {}", leftJoystickYInJoyconFormat);
-				std::println("rightJoystickXInJoyconFormat: {}", rightJoystickXInJoyconFormat);
-				std::println("rightJoystickYInJoyconFormat: {}", rightJoystickYInJoyconFormat);
-
 				inputReportBuf[13] = vibratorByte;
 
 				if(subcommandReceivedThisFrame)
@@ -989,9 +867,6 @@ void Controller::communicationLoop()
 					{
 						inputReportBuf[14 + x] = subcommandReplyBuf[x];
 					}
-				} else
-				{
-					//set imu data here
 				}
 			} else if(inputReportMode == InputReportMode::Simple_HID_Mode)
 			{
@@ -1122,47 +997,16 @@ void Controller::communicationLoop()
 				)
 			)
 			{
-				/*
-				std::println("Spoofer Message:");
-				std::print("Payload: ");
-				for(int x = 0; x <= 13; ++x)
-				{
-					std::print("0x{:02X}, ", inputReportBuf[x]);
-				}
-				std::println();
-				std::print("Subommand: ");
-				for(int x = 0; x < 35; ++x)
-				{
-					std::print("0x{:02X}, ", subcommandReplyBuf[x]);
-				}
-				std::println();
-				std::print("Full message: ");
-				for(int x = 0; x < 50; ++x)
-				{
-					std::print("0x{:02X}, ", inputReportBuf[x]);
-				}
-				std::println();
-				std::println("------------------------------------------------------------------------------------------------------------------------");
-				*/
-
 				std::this_thread::sleep_until(shouldSendMessageAtTimePoint);
-				write(l2capFDs.interruptSocketConnection, inputReportBuf, sizeof(inputReportBuf));
+				write(l2capFDs.interruptSocket, inputReportBuf, sizeof(inputReportBuf));
 			} else
 			{
 				std::this_thread::sleep_until(shouldSendMessageAtTimePoint);
 			}
-		} else
-		{
-			//!connected
-			std::this_thread::sleep_for(Hz15InMicroseconds);
 		}
 
 		std::chrono::time_point<std::chrono::high_resolution_clock> overflowClockEnd = std::chrono::high_resolution_clock::now();
 		overflowClockTicks += std::chrono::duration_cast<std::chrono::microseconds>(overflowClockEnd - overflowClockStart) / joyconTimerTickRateMicroseconds;
-		if(connected)
-		{
-			//std::println("{} delta time microseconds: {}", printPrefix, std::chrono::duration_cast<std::chrono::microseconds>(overflowClockEnd - overflowClockStart));
-		}
 	}
 }
 
@@ -1190,21 +1034,6 @@ void Controller::SDL3ControllerLoop()
 		SDL_Event event;
 		while(SDL_PollEvent(&event))
 		{
-			if
-			(
-				event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
-				event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST
-			)
-			{
-				if(!paired && !pairing)
-				{
-					pairing = true;
-				} else if(!connected && !connecting)
-				{
-					connecting = true;
-				}
-			}
-
 			switch(event.type)
 			{
 				case SDL_EVENT_GAMEPAD_ADDED:
@@ -1246,6 +1075,11 @@ void Controller::SDL3ControllerLoop()
 							} else
 							{
 								X = true;
+							}
+
+							if(paired && !connected)
+							{
+								connectToSwitch();
 							}
 							break;
 						}
@@ -1588,6 +1422,29 @@ void Controller::SDL3ControllerLoop()
 							{
 								std::println("PairButton pressed");
 								PairButton = true;
+								if(pairToSwitch())
+								{
+									const unsigned int sleepSecondsBeforeAutoPressR = 1;
+									std::println
+									(
+										"{} automatically pressing {} after {} second{}...",
+										printPrefix,
+										controllerType == ControllerType::ProController ? "R" : "SR",
+										sleepSecondsBeforeAutoPressR,
+										sleepSecondsBeforeAutoPressR > 1 ? "s" : ""
+									);
+									std::this_thread::sleep_for(std::chrono::seconds(sleepSecondsBeforeAutoPressR));
+									if(controllerType == ControllerType::ProController)
+									{
+										R = true;
+									} else if(controllerType == ControllerType::LeftJoycon)
+									{
+										LeftSR = true;
+									} else
+									{
+										RightSR = true;
+									}
+								}
 							}
 							break;
 						}
@@ -1697,19 +1554,130 @@ void Controller::stopLoops()
 	threadsShouldRun = false;
 }
 
-void Controller::togglePairLoop()
+bool Controller::connectToSwitch()
 {
-	pairLoopOnL2CapEOF = !pairLoopOnL2CapEOF;
-}
-
-void Controller::startConnecting()
-{
+	HzCurrentCommunicationRate = Hz60InMicroseconds; //should be fine...?
 	connecting = true;
+
+	std::println("{} connecting...", printPrefix);
+	std::println("{} l2capTimeoutSeconds: {}", printPrefix, l2capTimeoutSeconds);
+	std::println("{} l2capTimeoutMicroseconds: {}", printPrefix, l2capTimeoutMicroseconds);
+	std::future<L2capFileDescriptors> futureL2CapFDs = std::async
+	(
+		connectL2capSockets,
+		l2capTimeoutSeconds,
+		l2capTimeoutMicroseconds,
+		pairedSwitchMac.c_str()
+	);
+	std::this_thread::sleep_for(std::chrono::milliseconds(200)); //idk. Weird race condition where l2cap sockets need to be open before discoverable and pairable, Tuesday, March 24, 2026, 00:10:29
+
+	//discoverable and pairable dbus calls reset class of device for some reason, as of Monday, March 23, 2026, 23:53:58
+	bluezDbus->setDiscoverable(true);
+	if(pairing)
+	{
+		bluezDbus->setPairable(true);
+	}
+
+	std::this_thread::sleep_for(std::chrono::milliseconds(200)); //hack. Wait, otherwise other dbus calls reset device class for some reason
+	if(bluezDbus->setBluetoothClassOfDeviceToGamepadJoystick())
+	{
+		std::println("{} bluetooth device class change to Gamepad/Joystick", printPrefix);
+	} else
+	{
+		std::println(stderr, "{} failed to bluetooth device class change to Gamepad/Joystick", printPrefix);
+	}
+
+	l2capFDs = futureL2CapFDs.get();
+	if
+	(
+		l2capFDs.controlSocket == -1 ||
+		l2capFDs.interruptSocket == -1
+	)
+	{
+		connecting = false;
+		std::println("{} timed-out while trying to connect to switch", printPrefix);
+		return false;
+	}
+	bluezDbus->setPairable(false);
+	bluezDbus->setDiscoverable(false);
+	connecting = false;
+	connected = true;
+
+	std::println("{} connected to switch", printPrefix);
+	return true;
 }
 
-void Controller::startPairing()
+bool Controller::pairToSwitch()
 {
-	PairButton = true;
+	HzCurrentCommunicationRate = Hz15InMicroseconds; //can only pair on "Change Grip/Order" menu, so this should be fine Friday, April 10, 2026, 13:40:24
+	inputReportMode = InputReportMode::Simple_HID_Mode;
+	PairButton = false;
+
+	bluezDbus->removeAllSavedDevices();
+	closeL2capFDsIfOpen();
+
+	std::fstream write;
+	write.open(bluezDbus->getSavedPairedSwitchMacFilePath(), std::fstream::out | std::fstream::trunc);
+	if(write.fail())
+	{
+		std::println(stderr, "{} failed to clean file {}", printPrefix, bluezDbus->getSavedPairedSwitchMacFilePath());
+	}
+	pairedSwitchMac = "";
+
+	connected = false;
+	connecting = false;
+	paired = false;
+	pairing = true;
+
+	std::println("{} pairing...", printPrefix);
+	std::println("{} l2capTimeoutSeconds: {}", printPrefix, l2capTimeoutSeconds);
+	std::println("{} l2capTimeoutMicroseconds: {}", printPrefix, l2capTimeoutMicroseconds);
+	std::future<L2capFileDescriptors> futureL2CapFDs = std::async
+	(
+		acceptL2capSockets,
+		l2capTimeoutSeconds,
+		l2capTimeoutMicroseconds
+	);
+	std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+	bluezDbus->setDiscoverable(true);
+	if(pairing)
+	{
+		bluezDbus->setPairable(true);
+	}
+
+	std::this_thread::sleep_for(std::chrono::milliseconds(200));
+	if(bluezDbus->setBluetoothClassOfDeviceToGamepadJoystick())
+	{
+		std::println("{} bluetooth device class change to Gamepad/Joystick", printPrefix);
+	} else
+	{
+		std::println(stderr, "{} failed to bluetooth device class change to Gamepad/Joystick", printPrefix);
+	}
+
+	l2capFDs = futureL2CapFDs.get();
+	if
+	(
+		l2capFDs.controlSocket == -1 ||
+		l2capFDs.interruptSocket == -1
+	)
+	{
+		pairing = false;
+		std::println("{} timed-out while trying to pair to switch", printPrefix);
+		return false;
+	} else
+	{
+		paired = true;
+		connected = true;
+		pairedSwitchMac = bluezDbus->getTrustAndSaveConnectedDeviceMac();
+		std::println("{} trusted device {}", printPrefix, pairedSwitchMac);
+	}
+	bluezDbus->setPairable(false);
+	bluezDbus->setDiscoverable(false);
+	pairing = false;
+
+	std::println("{} paired to switch", printPrefix);
+	return true;
 }
 
 bool Controller::isConnecting()
@@ -1937,14 +1905,6 @@ void Controller::closeL2capFDsIfOpen()
 	if(l2capFDs.interruptSocket >= 0)
 	{
 		close(l2capFDs.interruptSocket);
-	}
-	if(l2capFDs.controlSocketConnection >= 0)
-	{
-		close(l2capFDs.controlSocketConnection);
-	}
-	if(l2capFDs.interruptSocketConnection >= 0)
-	{
-		close(l2capFDs.interruptSocketConnection);
 	}
 }
 

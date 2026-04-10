@@ -47,7 +47,6 @@ int main()
 		if(getlineString.find("help") != std::string::npos)
 		{
 			std::println("type \"quit\" or \"exit\" to safely exit program");
-			std::println("type \"status\" to check spoofed controller status");
 			std::println("type \"connect\" to start connecting");
 			std::println("type \"pair\" to start pairing");
 			std::println("type \"pro\" to start swap to pro-controller");
@@ -62,21 +61,12 @@ int main()
 			std::println("{} exiting...", printPrefix);
 			controllerUniquePtr->stopLoops();
 			break;
-		} else if(getlineString.find("status") != std::string::npos)
-		{
-			std::println("{} Controller connecting: {}", printPrefix, controllerUniquePtr->isConnecting());
-			std::println("{} Controller connected: {}", printPrefix, controllerUniquePtr->isConnected());
-			std::println("{} Controller pairing: {}", printPrefix, controllerUniquePtr->isPairing());
-			std::println("{} Controller paired: {}", printPrefix, controllerUniquePtr->isPaired());
 		} else if(getlineString.find("connect") != std::string::npos)
 		{
-			controllerUniquePtr->startConnecting();
+			controllerUniquePtr->connectToSwitch();
 		} else if(getlineString.find("pair") != std::string::npos)
 		{
-			controllerUniquePtr->startPairing();
-		} else if(getlineString.find("ploop") != std::string::npos)
-		{
-			controllerUniquePtr->togglePairLoop();
+			controllerUniquePtr->pairToSwitch();
 		} else if(getlineString.find("pro") != std::string::npos)
 		{
 			controllerUniquePtr.reset();

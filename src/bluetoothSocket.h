@@ -13,11 +13,10 @@ struct L2capFileDescriptors
 {
 	int controlSocket;
 	int interruptSocket;
-	int controlSocketConnection;
-	int interruptSocketConnection;
 };
 
-struct L2capFileDescriptors getBluetoothL2capSocketFileDescriptors(int timeoutSeconds, int timeoutMicroseconds, const char* switchAddress);
+struct L2capFileDescriptors acceptL2capSockets(int timeoutSeconds, int timeoutMicroseconds);
+struct L2capFileDescriptors connectL2capSockets(int timeoutSeconds, int timeoutMicroseconds, const char* switchAddress);
 
 #ifdef __cplusplus
 }
