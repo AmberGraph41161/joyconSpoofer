@@ -92,8 +92,26 @@ enum class Subcommand
 	Set_GPIO_PinInputOutputValue = 0x52
 };
 
+enum class SpiFlashReadMemoryAddress
+{
+	SerialNumber = 0x6000,
+	Colors = 0x6050,
+	FactorySensorAndStickDeviceParameters = 0x6080,
+	FactoryStickDeviceParameters2 = 0x6098,
+	UserAnalogSticksCalibration = 0x8010,
+	FactoryAnalogStickCalibrationAndcolors = 0x603D,
+	FactoryConfigurationAndCalibration2 = 0x6020
+};
+
 enum class StickHatData
 {
+	/*
+	| SL | SYNC | SR |
+	| --:|:----:|:-- |
+	| 7  |  0   |  1 |
+	| 6  |  8   |  2 |
+	| 5  |  4   |  3 |
+	*/
 	Up = 0,
 	UpRight = 1,
 	Right = 2,
@@ -191,14 +209,7 @@ void Controller::communicationLoop()
 	const std::chrono::microseconds Hz60InMicroseconds{16666}; //16666.66667
 	const std::chrono::microseconds Hz120InMicroseconds{8333}; //8333.333333
 	const std::chrono::microseconds joyconTimerTickRateMicroseconds{4960}; //4.96 milliseconds
-	std::chrono::microseconds HzCurrentCommunicationRate;
-	if(controllerType == ControllerType::ProController)
-	{
-		HzCurrentCommunicationRate = Hz120InMicroseconds;
-	} else
-	{
-		HzCurrentCommunicationRate = Hz60InMicroseconds;
-	}
+	std::chrono::microseconds HzCurrentCommunicationRate = Hz15InMicroseconds;
 
 	unsigned char overflowClockTicks = 0;
 	while(threadsShouldRun)
@@ -238,13 +249,31 @@ void Controller::communicationLoop()
 		if
 		(
 			(!paired && pairing) ||
-			(!connected && connecting)
+			(!connected && connecting) ||
+			(paired && connecting)
 		)
 		{
+			if(paired && connecting)
+			{
+				std::println("{} attempting reconnection...", printPrefix);
+				if(controllerType == ControllerType::ProController)
+				{
+					HzCurrentCommunicationRate = Hz120InMicroseconds;
+				} else
+				{
+					HzCurrentCommunicationRate = Hz60InMicroseconds;
+				}
+			}
 			std::println("{} {}...", printPrefix, pairing ? "pairing" : "connecting");
 			std::println("{} l2capTimeoutSeconds: {}", printPrefix, l2capTimeoutSeconds);
 			std::println("{} l2capTimeoutMicroseconds: {}", printPrefix, l2capTimeoutMicroseconds);
-			std::future<L2capFileDescriptors> futureL2capFDs = std::async(getBluetoothL2capSocketFileDescriptors, l2capTimeoutSeconds, l2capTimeoutMicroseconds);
+			std::future<L2capFileDescriptors> futureL2capFDs = std::async
+			(
+				getBluetoothL2capSocketFileDescriptors,
+				l2capTimeoutSeconds,
+				l2capTimeoutMicroseconds,
+				pairedSwitchMac.size() == 0 ? nullptr : pairedSwitchMac.c_str() //ugly. fix later. Thursday, April 09, 2026, 12:44:20
+			);
 			std::this_thread::sleep_for(std::chrono::milliseconds(200)); //idk. Weird race condition where l2cap sockets need to be open before discoverable and pairable, Tuesday, March 24, 2026, 00:10:29
 
 			//discoverable and pairable dbus calls reset class of device for some reason, as of Monday, March 23, 2026, 23:53:58
@@ -331,6 +360,7 @@ void Controller::communicationLoop()
 				{
 					PairButton = true;
 				}
+				connecting = true; //bad bad bad, fix later since bad loop, but works for now Thursday, April 09, 2026, 23:19:22
 				continue;
 			}
 
@@ -375,6 +405,9 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::BluetoothManualPairing:
 							{
+								std::println("Subcommand::BluetoothManualPairing");
+								//char pairRequestType = interruptSocketReadBuf[2];
+								//char receivedSubcommand = interruptSocketReadBuf[11];
 								break;
 							}
 							case Subcommand::RequestDeviceInfo:
@@ -408,6 +441,19 @@ void Controller::communicationLoop()
 							{
 								std::println("Subcommand::SetInputReportMode");
 								inputReportMode = (InputReportMode)interruptSocketReadBuf[12];
+								if(inputReportMode == InputReportMode::StandardFullMode)
+								{
+									if(controllerType == ControllerType::ProController)
+									{
+										//HzCurrentCommunicationRate = Hz120InMicroseconds;
+									} else
+									{
+										//HzCurrentCommunicationRate = Hz60InMicroseconds;
+									}
+								} else if(inputReportMode == InputReportMode::Simple_HID_Mode)
+								{
+									HzCurrentCommunicationRate = Hz15InMicroseconds;
+								}
 								subcommandReplyBuf[0] = 0x80; //ack
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
@@ -453,6 +499,8 @@ void Controller::communicationLoop()
 								bigEndianSpiFlashReadMemoryAddress |= ((uint32_t)interruptSocketReadBuf[14] << 16);
 								bigEndianSpiFlashReadMemoryAddress |= ((uint32_t)interruptSocketReadBuf[15] << 24);
 								unsigned char lengthOfSpiFlashRead = interruptSocketReadBuf[16]; //max value of 0x1D
+								std::println("bigEndianSpiFlashReadMemoryAddress: {}", bigEndianSpiFlashReadMemoryAddress);
+								std::println("lengthOfSpiFlashRead: {}", lengthOfSpiFlashRead);
 
 								subcommandReplyBuf[0] = 0x90; //ack
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
@@ -466,8 +514,7 @@ void Controller::communicationLoop()
 								//echo back the spi flash read data length
 								subcommandReplyBuf[6] = interruptSocketReadBuf[16];
 
-								if(bigEndianSpiFlashReadMemoryAddress == 0x6000)
-								//if(BigEndianSpiFlashReadMemoryAddress == 0x6000 && lengthOfSpiFlashRead == 0x10)
+								if(bigEndianSpiFlashReadMemoryAddress == (uint32_t)SpiFlashReadMemoryAddress::SerialNumber)
 								{
 									//Serial number in non-extended ASCII
 									//If first byte is >= `x80`, no S/N.
@@ -489,29 +536,29 @@ void Controller::communicationLoop()
 										//"avoid check" no idea if that means switch is picky about static serial number or not
 										subcommandReplyBuf[7 + x] = 0xFF;
 									}
-								} else if(bigEndianSpiFlashReadMemoryAddress == 0x6050)
+								} else if(bigEndianSpiFlashReadMemoryAddress == (uint32_t)SpiFlashReadMemoryAddress::Colors)
 								{
 									//body color RGB
-									subcommandReplyBuf[7] = 0xFF;
-									subcommandReplyBuf[8] = 0xFF;
-									subcommandReplyBuf[9] = 0xFF;
+									subcommandReplyBuf[7] = bodyColor.r;
+									subcommandReplyBuf[8] = bodyColor.g;
+									subcommandReplyBuf[9] = bodyColor.b;
 
 									//buttons color RGB
-									subcommandReplyBuf[10] = 0xFF;
-									subcommandReplyBuf[11] = 0x00;
-									subcommandReplyBuf[12] = 0x00;
+									subcommandReplyBuf[10] = buttonsColor.r;
+									subcommandReplyBuf[11] = buttonsColor.g;
+									subcommandReplyBuf[12] = buttonsColor.b;
 
 									if(controllerType == ControllerType::ProController)
 									{
 										//left grip color RGB
-										subcommandReplyBuf[13] = 0x00;
-										subcommandReplyBuf[14] = 0xFF;
-										subcommandReplyBuf[15] = 0x00;
+										subcommandReplyBuf[13] = leftGripColor.r;
+										subcommandReplyBuf[14] = leftGripColor.g;
+										subcommandReplyBuf[15] = leftGripColor.b;
 
 										//right grip color RGB
-										subcommandReplyBuf[16] = 0x00;
-										subcommandReplyBuf[17] = 0x00;
-										subcommandReplyBuf[18] = 0xFF;
+										subcommandReplyBuf[16] = rightGripColor.r;
+										subcommandReplyBuf[17] = rightGripColor.g;
+										subcommandReplyBuf[18] = rightGripColor.b;
 									} else
 									{
 										//default joycon RGB color
@@ -525,7 +572,11 @@ void Controller::communicationLoop()
 										subcommandReplyBuf[18] = 0xFF;
 										subcommandReplyBuf[19] = 0xFF;
 									}
-								} else if(bigEndianSpiFlashReadMemoryAddress == 0x6080 || bigEndianSpiFlashReadMemoryAddress == 0x6098)
+								} else if
+								(
+									bigEndianSpiFlashReadMemoryAddress == (uint32_t)SpiFlashReadMemoryAddress::FactorySensorAndStickDeviceParameters ||
+									bigEndianSpiFlashReadMemoryAddress == (uint32_t)SpiFlashReadMemoryAddress::FactoryStickDeviceParameters2
+								)
 								{
 									//factory sensor and stick device parameters
 									if(controllerType == ControllerType::ProController)
@@ -582,7 +633,7 @@ void Controller::communicationLoop()
 									subcommandReplyBuf[25] = 0x33;
 									subcommandReplyBuf[26] = 0x36;
 									subcommandReplyBuf[27] = 0x63;
-								} else if(bigEndianSpiFlashReadMemoryAddress == 0x8010)
+								} else if(bigEndianSpiFlashReadMemoryAddress == (uint32_t)SpiFlashReadMemoryAddress::UserAnalogSticksCalibration)
 								{
 									//user analog sticks cailbration
 									//null user calibration
@@ -590,7 +641,7 @@ void Controller::communicationLoop()
 									{
 										subcommandReplyBuf[7 + x] = 0xFF;
 									}
-								} else if(bigEndianSpiFlashReadMemoryAddress == 0x603D)
+								} else if(bigEndianSpiFlashReadMemoryAddress == (uint32_t)SpiFlashReadMemoryAddress::FactoryAnalogStickCalibrationAndcolors)
 								{
 									//factory analog stick cailbration
 
@@ -638,15 +689,15 @@ void Controller::communicationLoop()
 									subcommandReplyBuf[25] = 0xFF;
 
 									//body colors
-									subcommandReplyBuf[26] = 0xFF;
-									subcommandReplyBuf[27] = 0xFF;
-									subcommandReplyBuf[28] = 0xFF;
+									subcommandReplyBuf[26] = bodyColor.r;
+									subcommandReplyBuf[27] = bodyColor.g;
+									subcommandReplyBuf[28] = bodyColor.b;
 
 									//buttons color RGB
-									subcommandReplyBuf[29] = 0xFF;
-									subcommandReplyBuf[30] = 0x00;
-									subcommandReplyBuf[31] = 0x00;
-								} else if(bigEndianSpiFlashReadMemoryAddress == 0x6020)
+									subcommandReplyBuf[29] = buttonsColor.r;
+									subcommandReplyBuf[30] = buttonsColor.g;
+									subcommandReplyBuf[31] = buttonsColor.b;
+								} else if(bigEndianSpiFlashReadMemoryAddress == (uint32_t)SpiFlashReadMemoryAddress::FactoryConfigurationAndCalibration2)
 								{
 									//Acceleration origin position
 									subcommandReplyBuf[7] = 0xD3;
@@ -698,10 +749,26 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::Set_NFC_IR_MCU_Configuration:
 							{
+								std::println("Subcommand::Set_NFC_IR_MCU_Configuration");
+								subcommandReplyBuf[0] = 0xA0; //ack
+								subcommandReplyBuf[1] = 0x20;
+
+								//data?
+								subcommandReplyBuf[2] = 0x01;
+								subcommandReplyBuf[2] = 0x00;
+								subcommandReplyBuf[2] = 0xFF;
+								subcommandReplyBuf[2] = 0x00;
+								subcommandReplyBuf[2] = 0x08;
+								subcommandReplyBuf[2] = 0x00;
+								subcommandReplyBuf[2] = 0x1B;
+								subcommandReplyBuf[2] = 0x01;
+
+								subcommandReplyBuf[35] = 0xC8;
 								break;
 							}
 							case Subcommand::Set_NFC_IR_MCU_State:
 							{
+								std::println("Subcommand::Set_NFC_IR_MCU_State");
 								break;
 							}
 							case Subcommand::SetUknownData:
@@ -799,6 +866,7 @@ void Controller::communicationLoop()
 					break;
 					case OutputReport::RumbleOnly:
 					{
+						std::println("OutputReport::RumbleOnly");
 						//noop
 						//don't respond?
 						break;
@@ -909,17 +977,14 @@ void Controller::communicationLoop()
 				//y=2x, y=(1/2)x, y=-2x, y=-(1/2)x
 				if(leftJoystickX == 0 && rightJoystickY == 0)
 				{
-					//std::println("Neutral");
 					inputReportBuf[4] = (char)StickHatData::Neutral;
 				} else if(abs(leftJoystickY) >= 2 * abs(leftJoystickX))
 				{
 					if(leftJoystickY < 0)
 					{
-						//std::println("Up");
 						inputReportBuf[4] = (char)StickHatData::Up;
 					} else
 					{
-						//std::println("Down");
 						inputReportBuf[4] = (char)StickHatData::Down;
 					}
 				} else if
@@ -930,30 +995,24 @@ void Controller::communicationLoop()
 				{
 					if(leftJoystickX > 0 && leftJoystickY > 0)
 					{
-						//std::println("DownRight");
 						inputReportBuf[4] = (char)StickHatData::DownRight;
 					} else if(leftJoystickX < 0 && leftJoystickY > 0)
 					{
-						//std::println("DownLeft");
 						inputReportBuf[4] = (char)StickHatData::DownLeft;
 					} else if(leftJoystickX < 0 && leftJoystickY < 0)
 					{
-						//std::println("UpLeft");
 						inputReportBuf[4] = (char)StickHatData::UpLeft;
 					} else if(leftJoystickX > 0 && leftJoystickY < 0)
 					{
-						//std::println("UpRight");
 						inputReportBuf[4] = (char)StickHatData::UpRight;
 					}
 				} else if(abs(leftJoystickY) <= 0.5 * abs(leftJoystickX))
 				{
 					if(leftJoystickX < 0)
 					{
-						//std::println("Left");
 						inputReportBuf[4] = (char)StickHatData::Left;
 					} else
 					{
-						//std::println("Right");
 						inputReportBuf[4] = (char)StickHatData::Right;
 					}
 				}
@@ -987,39 +1046,11 @@ void Controller::communicationLoop()
 				subcommandReceivedThisFrame ||
 				(
 					inputReportMode == InputReportMode::Simple_HID_Mode &&
-					(
-						//right
-						Y ||
-						X ||
-						B ||
-						A ||
-						RightSR ||
-						RightSL ||
-						R ||
-						ZR ||
-
-						//shared
-						Minus ||
-						Plus ||
-						RStick ||
-						LStick ||
-						Home ||
-						Capture ||
-						ChargingGrip ||
-
-						//left
-						Down ||
-						Up ||
-						Right ||
-						Left ||
-						LeftSR ||
-						LeftSL ||
-						L ||
-						ZL
-					)
+					buttonsUpdated()
 				)
 			)
 			{
+				/*
 				std::println("Spoofer Message:");
 				std::print("Payload: ");
 				for(int x = 0; x <= 13; ++x)
@@ -1040,30 +1071,8 @@ void Controller::communicationLoop()
 				}
 				std::println();
 				std::println("------------------------------------------------------------------------------------------------------------------------");
+				*/
 
-				/*
-				while(std::chrono::high_resolution_clock::now() < shouldSendMessageAtTimePoint)
-				{
-					if(poll(pollFDs, nPollFDs, pollTimeoutMilliseconds) < 0)
-					{
-						perror("something went wrong while polling l2capFDs");
-					} else
-					{
-						if(pollFDs[0].revents & POLLIN)
-						{
-							overflowClockEnd = std::chrono::high_resolution_clock::now();
-							std::println("sleep interrupted by interruptSocketRead!");
-							break;
-						}
-						if(pollFDs[1].revents & POLLIN)
-						{
-							overflowClockEnd = std::chrono::high_resolution_clock::now();
-							std::println("sleep interrupted by controlSocketRead!");
-							break;
-						}
-					}
-					std::this_thread::sleep_for(std::chrono::microseconds(1)); //stupid?
-				}*/
 				std::this_thread::sleep_until(shouldSendMessageAtTimePoint);
 				write(l2capFDs.interruptSocketConnection, inputReportBuf, sizeof(inputReportBuf));
 			} else
@@ -1154,34 +1163,72 @@ void Controller::SDL3ControllerLoop()
 					{
 						//SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN
 						case SDL_GAMEPAD_BUTTON_EAST:
-							//std::println("A pressed");
-							A = true;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								A = true;
+							} else if (controllerType == ControllerType::LeftJoycon)
+							{
+								//don't forget that joycons are sideways
+								Down = true;
+							} else
+							{
+								X = true;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_SOUTH:
-							//std::println("B pressed");
-							B = true;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								B = true;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Left = true;
+							} else
+							{
+								A = true;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_NORTH:
-							//std::println("X pressed");
-							X = true;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								X = true;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Right = true;
+							} else
+							{
+								Y = true;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_WEST:
-							//std::println("Y pressed");
-							Y = true;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								Y = true;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Up = true;
+							} else
+							{
+								B = true;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
 						{
 							if(controllerType == ControllerType::ProController)
 							{
-								//std::println("L pressed");
 								L = true;
 							} else if(controllerType == ControllerType::LeftJoycon)
 							{
-								//std::println("SL pressed");
 								LeftSL = true;
 							} else
 							{
-								//std::println("SL pressed");
 								RightSL = true;
 							}
 							break;
@@ -1190,54 +1237,87 @@ void Controller::SDL3ControllerLoop()
 						{
 							if(controllerType == ControllerType::ProController)
 							{
-								//std::println("R pressed");
 								R = true;
 							} else if(controllerType == ControllerType::LeftJoycon)
 							{
-								//std::println("SR pressed");
 								LeftSR = true;
 							} else
 							{
-								//std::println("SR pressed");
 								RightSR = true;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
-							//std::println("Right pressed");
-							Right = true;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								Right = true;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Down = true;
+							} else
+							{
+								X = true;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
-							//std::println("Down pressed");
-							Down = true;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								Down = true;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Left = true;
+							} else
+							{
+								A = true;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_DPAD_UP:
-							//std::println("Up pressed");
-							Up = true;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								Up = true;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Right = true;
+							} else
+							{
+								X = true;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
-							//std::println("Left pressed");
-							Left = true;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								Left = true;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Up = true;
+							} else
+							{
+								B = true;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_LEFT_STICK:
-							//std::println("Left joystick pressed");
 							LStick = true;
 						break;
 						case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
-							//std::println("Right joystick pressed");
 							RStick = true;
 						break;
-						//GameSir G7 SE, double square button on left of xbox button, treat as joycon capture button
 						case SDL_GAMEPAD_BUTTON_BACK:
 						{
+							//GameSir G7 SE, double square button on left of xbox button, treat as joycon capture button
 							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
 							{
-								//std::println("Minus pressed");
 								Minus = true;
 								Capture = false;
 							} else
 							{
-								//std::println("Capture pressed");
 								Capture = true;
 								Minus = false;
 							}
@@ -1246,7 +1326,6 @@ void Controller::SDL3ControllerLoop()
 						//GameSir G7 SE, xbox button
 						case SDL_GAMEPAD_BUTTON_GUIDE:
 						{
-							//std::println("xbox button pressed");
 							xboxButtonHeldDownStart = std::chrono::high_resolution_clock::now();
 							xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = !xboxButtonToggleShowPlusMinusOtherwiseHomeCapture;
 							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
@@ -1263,19 +1342,16 @@ void Controller::SDL3ControllerLoop()
 						{
 							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
 							{
-								//std::println("Plus pressed");
 								Plus = true;
 								Home = false;
 							} else
 							{
-								//std::println("Home pressed");
 								Home = true;
 								Plus = false;
 							}
 							break;
 						}
 						default:
-							//std::println("{} pressed", event.gbutton.button);
 						break;
 					}
 					break;
@@ -1286,17 +1362,61 @@ void Controller::SDL3ControllerLoop()
 					switch(event.gbutton.button)
 					{
 						case SDL_GAMEPAD_BUTTON_EAST:
-							A = false;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								A = false;
+							} else if (controllerType == ControllerType::LeftJoycon)
+							{
+								Down = false;
+							} else
+							{
+								X = false;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_SOUTH:
-							B = false;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								B = false;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Left = false;
+							} else
+							{
+								A = false;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_NORTH:
-							X = false;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								X = false;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Right = false;
+							} else
+							{
+								Y = false;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_WEST:
-							Y = false;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								Y = false;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Up = false;
+							} else
+							{
+								B = false;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
 						{
 							if(controllerType == ControllerType::ProController)
@@ -1330,14 +1450,47 @@ void Controller::SDL3ControllerLoop()
 							Right = false;
 						break;
 						case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
-							Down = false;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								Down = false;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Left = false;
+							} else
+							{
+								A = false;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_DPAD_UP:
-							Up = false;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								Up = false;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Right = false;
+							} else
+							{
+								X = false;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
-							Left = false;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								Left = false;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Up = false;
+							} else
+							{
+								B = false;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_LEFT_STICK:
 							LStick = false;
 						break;
@@ -1391,7 +1544,6 @@ void Controller::SDL3ControllerLoop()
 							if(abs(event.gaxis.value) > joystickDeadZone)
 							{
 								leftJoystickX = event.gaxis.value;
-								//std::println("gamepadLeftJoystickX: {}", (short)leftJoystickX);
 							} else
 							{
 								leftJoystickX = 0;
@@ -1403,7 +1555,6 @@ void Controller::SDL3ControllerLoop()
 							if(abs(event.gaxis.value) > joystickDeadZone)
 							{
 								leftJoystickY = event.gaxis.value;
-								//std::println("gamepadLeftJoystickY: {}", (short)leftJoystickY);
 							} else
 							{
 								leftJoystickY = 0;
@@ -1415,7 +1566,6 @@ void Controller::SDL3ControllerLoop()
 							if(abs(event.gaxis.value) > joystickDeadZone)
 							{
 								rightJoystickX = event.gaxis.value;
-								//std::println("gamepadRightJoystickX: {}", (short)rightJoystickX);
 							} else
 							{
 								rightJoystickX = 0;
@@ -1427,7 +1577,6 @@ void Controller::SDL3ControllerLoop()
 							if(abs(event.gaxis.value) > joystickDeadZone)
 							{
 								rightJoystickY = event.gaxis.value;
-								//std::println("gamepadRightJoystickY: {}", (short)rightJoystickY);
 							} else
 							{
 								rightJoystickY = 0;
@@ -1439,7 +1588,6 @@ void Controller::SDL3ControllerLoop()
 							if(event.gaxis.value > axisDeadZone)
 							{
 								ZL = true;
-								//std::println("ZL pressed");
 							} else
 							{
 								ZL = false;
@@ -1451,7 +1599,6 @@ void Controller::SDL3ControllerLoop()
 							if(event.gaxis.value > axisDeadZone)
 							{
 								ZR = true;
-								//std::println("ZR pressed");
 							} else
 							{
 								ZR = false;
@@ -1511,6 +1658,150 @@ bool Controller::isPairing()
 bool Controller::isPaired()
 {
 	return paired;
+}
+
+Color Controller::getBodyColor()
+{
+	return bodyColor;
+}
+
+PlayerLight Controller::getPlayerLight()
+{
+	return playerLight;
+}
+
+Color Controller::getButtonsColor()
+{
+	return buttonsColor;
+}
+
+Color Controller::getLeftGripColor()
+{
+	return leftGripColor;
+}
+
+Color Controller::getRightGripColor()
+{
+	return rightGripColor;
+}
+
+void Controller::setBodyColor(Color color)
+{
+	bodyColor = color;
+}
+
+void Controller::setButtonsColor(Color color)
+{
+	buttonsColor = color;
+}
+
+void Controller::setLeftGripColor(Color color)
+{
+	leftGripColor = color;
+}
+
+void Controller::setRightGripColor(Color color)
+{
+	rightGripColor = color;
+}
+
+
+
+bool Controller::buttonsUpdated()
+{
+	static bool prevState_Y = false;
+	static bool prevState_X = false;
+	static bool prevState_B = false;
+	static bool prevState_A = false;
+	static bool prevState_RightSR = false;
+	static bool prevState_RightSL = false;
+	static bool prevState_R = false;
+	static bool prevState_ZR = false;
+
+	//shared
+	static bool prevState_Minus = false;
+	static bool prevState_Plus = false;
+	static bool prevState_RStick = false;
+	static bool prevState_LStick = false;
+	static bool prevState_Home = false;
+	static bool prevState_Capture = false;
+	static bool prevState_ChargingGrip = false;
+
+	//left
+	static bool prevState_Down = false;
+	static bool prevState_Up = false;
+	static bool prevState_Right = false;
+	static bool prevState_Left = false;
+	static bool prevState_LeftSR = false;
+	static bool prevState_LeftSL = false;
+	static bool prevState_L = false;
+	static bool prevState_ZL = false;
+
+	if
+	(
+		//right
+		prevState_Y != Y ||
+		prevState_X != X ||
+		prevState_B != B ||
+		prevState_A != A ||
+		prevState_RightSR != RightSR ||
+		prevState_RightSL != RightSL ||
+		prevState_R != R ||
+		prevState_ZR != ZR ||
+
+		//shared
+		prevState_Minus != Minus ||
+		prevState_Plus != Plus ||
+		prevState_RStick != RStick ||
+		prevState_LStick != LStick ||
+		prevState_Home != Home ||
+		prevState_Capture != Capture ||
+		prevState_ChargingGrip != ChargingGrip ||
+
+		//left
+		prevState_Down != Down ||
+		prevState_Up != Up ||
+		prevState_Right != Right ||
+		prevState_Left != Left ||
+		prevState_LeftSR != LeftSR ||
+		prevState_LeftSL != LeftSL ||
+		prevState_L != L ||
+		prevState_ZL != ZL
+	)
+	{
+		//right
+		prevState_Y = Y;
+		prevState_X = X;
+		prevState_B = B;
+		prevState_A = A;
+		prevState_RightSR = RightSR;
+		prevState_RightSL = RightSL;
+		prevState_R = R;
+		prevState_ZR = ZR;
+
+		//shared
+		prevState_Minus = Minus;
+		prevState_Plus = Plus;
+		prevState_RStick = RStick;
+		prevState_LStick = LStick;
+		prevState_Home = Home;
+		prevState_Capture = Capture;
+		prevState_ChargingGrip = ChargingGrip;
+
+		//left
+		prevState_Down = Down;
+		prevState_Up = Up;
+		prevState_Right = Right;
+		prevState_Left = Left;
+		prevState_LeftSR = LeftSR;
+		prevState_LeftSL = LeftSL;
+		prevState_L = L;
+		prevState_ZL = ZL;
+
+		return true;
+	}
+
+	return false;
 }
 
 char Controller::generateButtonStatusRight()

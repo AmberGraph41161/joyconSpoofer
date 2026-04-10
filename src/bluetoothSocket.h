@@ -17,7 +17,7 @@ struct L2capFileDescriptors
 	int interruptSocketConnection;
 };
 
-struct L2capFileDescriptors getBluetoothL2capSocketFileDescriptors(int timeoutSeconds, int timeoutMicroseconds);
+struct L2capFileDescriptors getBluetoothL2capSocketFileDescriptors(int timeoutSeconds, int timeoutMicroseconds, const char* switchAddress);
 
 #ifdef __cplusplus
 }

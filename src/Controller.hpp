@@ -41,6 +41,14 @@ enum class PlayerLight
 	FlashPlayer4 = 0b11110000,
 };
 
+struct Color
+{
+	Color(unsigned char r, unsigned char g, unsigned char b) : r(r), g(g), b(b) {};
+	unsigned char r = 0;
+	unsigned char g = 0;
+	unsigned char b = 0;
+};
+
 class Controller
 {
 public:
@@ -55,6 +63,17 @@ public:
 	bool isConnected();
 	bool isPairing();
 	bool isPaired();
+
+	PlayerLight getPlayerLight();
+
+	Color getBodyColor();
+	Color getButtonsColor();
+	Color getLeftGripColor();
+	Color getRightGripColor();
+	void setBodyColor(Color color);
+	void setButtonsColor(Color color);
+	void setLeftGripColor(Color color);
+	void setRightGripColor(Color color);
 
 private:
 	const std::string printPrefix = "[Controller]";
@@ -111,6 +130,13 @@ private:
 	std::atomic<bool> LeftSL = false;
 	std::atomic<bool> L = false;
 	std::atomic<bool> ZL = false;
+
+	Color bodyColor{0xFF, 0xFF, 0xFF};
+	Color buttonsColor{0xFF, 0x00, 0x00};
+	Color leftGripColor{0x00, 0xFF, 0x00};
+	Color rightGripColor{0x00, 0x00, 0xFF};
+
+	bool buttonsUpdated();
 
 	char generateButtonStatusRight();
 	char generateButtonStatusShared();
