@@ -202,23 +202,13 @@ void Controller::communicationLoop()
 	const std::string printPrefix = "[communicationLoop]";
 
 	bdaddr_t localMac = getLocalMac();
-	bool requestDeviceInfoReceivedAtLeastOnce = false;
 	char vibratorByte = getRandomVibratorNibble();
 
-	int reconnectionAttempts = 0;
 	unsigned char overflowClockTicks = 0;
 	while(threadsShouldRun)
 	{
 		std::chrono::time_point<std::chrono::high_resolution_clock> overflowClockStart = std::chrono::high_resolution_clock::now();
 		std::chrono::time_point<std::chrono::high_resolution_clock> shouldSendMessageAtTimePoint = overflowClockStart + HzCurrentCommunicationRate.load();
-
-		pollfd pollFDs[2];
-		int nPollFDs = 2;
-		int pollTimeoutMilliseconds = 0;
-		pollFDs[0].fd = l2capFDs.interruptSocket;
-		pollFDs[0].events = POLLIN;
-		pollFDs[1].fd = l2capFDs.controlSocket;
-		pollFDs[1].events = POLLIN;
 
 		if(!connected)
 		{
@@ -229,6 +219,14 @@ void Controller::communicationLoop()
 			char controlSocketReadBuf[64];
 			std::memset(interruptSocketReadBuf, 0, sizeof(interruptSocketReadBuf));
 			std::memset(controlSocketReadBuf, 0, sizeof(controlSocketReadBuf));
+
+			pollfd pollFDs[2];
+			int nPollFDs = 2;
+			int pollTimeoutMilliseconds = 0;
+			pollFDs[0].fd = l2capFDs.interruptSocket;
+			pollFDs[0].events = POLLIN;
+			pollFDs[1].fd = l2capFDs.controlSocket;
+			pollFDs[1].events = POLLIN;
 
 			int interruptSocketConnectionReadRet = -1;
 			int controlSocketConnectionReadRet = -1;
@@ -254,19 +252,23 @@ void Controller::communicationLoop()
 				connected = false;
 
 				std::println("{} attempting reconnection...", printPrefix);
-				while(reconnectionAttempts < 2 && threadsShouldRun)
+				while(reconnectionAttempts < reconnectionAttemptsMax && threadsShouldRun)
 				{
+					++reconnectionAttempts;
 					std::println("{} reconnection attempt: {}", printPrefix, reconnectionAttempts);
 					if(connectToSwitch())
 					{
-						reconnectionAttempts = 0;
 						std::println("{} reconnection attempts successful!", printPrefix);
 						break;
 					}
-					++reconnectionAttempts;
+					std::this_thread::sleep_for(std::chrono::milliseconds(500));
 				}
-				std::println("{} failed reconnection after {} attempts", printPrefix, reconnectionAttempts);
-				reconnectionAttempts = 0;
+				if(reconnectionAttempts >= reconnectionAttemptsMax)
+				{
+					std::println("{} failed reconnection after {} attempts", printPrefix, reconnectionAttempts);
+					reconnectionAttempts = 0;
+					closeL2capFDsIfOpen();
+				}
 			}
 
 			char subcommandReplyBuf[36];
@@ -303,11 +305,7 @@ void Controller::communicationLoop()
 							case Subcommand::RequestDeviceInfo:
 							{
 								std::println("Subcommand::RequestDeviceInfo");
-								if(!requestDeviceInfoReceivedAtLeastOnce)
-								{
-									inputReportMode = InputReportMode::Simple_HID_Mode;
-								}
-								requestDeviceInfoReceivedAtLeastOnce = true;
+								HzCurrentCommunicationRate = Hz15InMicroseconds;
 								subcommandReplyBuf[0] = 0x82;
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								subcommandReplyBuf[2] = 0x03; //firmware version
@@ -811,8 +809,22 @@ void Controller::communicationLoop()
 				const int16_t rightStickCalibrationMaxY = 1510;
 
 				//left analog stick data
-				double leftJoystickXRatio = ((double)leftJoystickX / std::numeric_limits<int16_t>::max());
-				double leftJoystickYRatio = -1 * (double)leftJoystickY / std::numeric_limits<int16_t>::max(); //??? joycon inverts already inverted y axis...? Friday, April 10, 2026, 00:51:30
+				double leftJoystickXRatio;
+				double leftJoystickYRatio;
+				if(controllerType == ControllerType::ProController)
+				{
+					leftJoystickXRatio = ((double)leftJoystickX / std::numeric_limits<int16_t>::max());
+					leftJoystickYRatio = -1 * (double)leftJoystickY / std::numeric_limits<int16_t>::max(); //??? joycon inverts already inverted y axis...? Friday, April 10, 2026, 00:51:30
+				} else if(controllerType == ControllerType::LeftJoycon)
+				{
+					leftJoystickXRatio = -1 * (double)leftJoystickY / std::numeric_limits<int16_t>::max();
+					leftJoystickYRatio = -1 * ((double)leftJoystickX / std::numeric_limits<int16_t>::max());
+				} else
+				{
+					//disable spoofed joycon's left joystick if is RightJoycon
+					leftJoystickXRatio = 0;
+					leftJoystickYRatio = 0;
+				}
 
 				uint16_t leftJoystickXInJoyconFormat;
 				if(leftJoystickXRatio < 0)
@@ -836,8 +848,25 @@ void Controller::communicationLoop()
 				inputReportBuf[9] = leftJoystickYInJoyconFormat >> 4;
 
 				//right analog stick data
-				double rightJoystickXRatio = (double)rightJoystickX / std::numeric_limits<int16_t>::max();
-				double rightJoystickYRatio = -1 * (double)rightJoystickY / std::numeric_limits<int16_t>::max();
+				double rightJoystickXRatio;
+				double rightJoystickYRatio;
+				if(controllerType == ControllerType::ProController)
+				{
+					rightJoystickXRatio = ((double)rightJoystickX / std::numeric_limits<int16_t>::max());
+					rightJoystickYRatio = -1 * (double)rightJoystickY / std::numeric_limits<int16_t>::max();
+				} else if(controllerType == ControllerType::RightJoycon)
+				{
+					//use xbox controller's left joystick, and translate to RightJoycon's right joystick,
+					//since using xbox controller's right joystick for movement is annoying and doesn't really make sense
+					rightJoystickXRatio = (double)leftJoystickY / std::numeric_limits<int16_t>::max();
+					rightJoystickYRatio = ((double)leftJoystickX / std::numeric_limits<int16_t>::max());
+				} else
+				{
+					//disable spoofed joycon's right joystick if is LeftJoycon
+					rightJoystickXRatio = 0;
+					rightJoystickYRatio = 0;
+				}
+
 				uint16_t rightJoystickXInJoyconFormat;
 				if(rightJoystickXRatio < 0)
 				{
@@ -1418,7 +1447,7 @@ void Controller::SDL3ControllerLoop()
 						{
 							xboxButtonHeldDownStop = std::chrono::high_resolution_clock::now();
 							std::chrono::duration<double> xboxButtonHeldDownDuration = xboxButtonHeldDownStop - xboxButtonHeldDownStart;
-							if(xboxButtonHeldDownDuration >= std::chrono::seconds(3))
+							if(xboxButtonHeldDownDuration >= std::chrono::seconds(1))
 							{
 								std::println("PairButton pressed");
 								PairButton = true;
@@ -1609,6 +1638,7 @@ bool Controller::connectToSwitch()
 
 bool Controller::pairToSwitch()
 {
+	reconnectionAttempts = 0;
 	HzCurrentCommunicationRate = Hz15InMicroseconds; //can only pair on "Change Grip/Order" menu, so this should be fine Friday, April 10, 2026, 13:40:24
 	inputReportMode = InputReportMode::Simple_HID_Mode;
 	PairButton = false;
@@ -1906,6 +1936,8 @@ void Controller::closeL2capFDsIfOpen()
 	{
 		close(l2capFDs.interruptSocket);
 	}
+	l2capFDs.controlSocket = -1;
+	l2capFDs.interruptSocket = -1;
 }
 
 std::array<int, 6> Controller::getBigEndianPairedSwitchMac()

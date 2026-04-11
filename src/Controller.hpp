@@ -82,6 +82,8 @@ private:
 	PlayerLight playerLight;
 	std::unique_ptr<BluezDbus> bluezDbus;
 
+	const int reconnectionAttemptsMax = 4;
+	int reconnectionAttempts = 0;
 	std::atomic<bool> connecting = false;
 	std::atomic<bool> connected = false;
 	std::atomic<bool> pairing = false;
@@ -155,7 +157,7 @@ private:
 	std::thread SDL3ControllerThread;
 
 	void closeL2capFDsIfOpen();
-	const int l2capTimeoutSeconds = 5;
+	const int l2capTimeoutSeconds = 10;
 	const int l2capTimeoutMicroseconds = 0;
 	L2capFileDescriptors l2capFDs;
 

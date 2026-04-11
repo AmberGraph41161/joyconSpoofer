@@ -176,6 +176,12 @@ struct L2capFileDescriptors connectL2capSockets(int timeoutSeconds, int timeoutM
 		return l2capFDs;
 	}
 
+	struct timeval timeoutValue;
+	timeoutValue.tv_sec = timeoutSeconds; //seconds
+	timeoutValue.tv_usec = timeoutMicroseconds; //microseconds
+	setsockopt(l2capFDs.controlSocket, SOL_SOCKET, SO_RCVTIMEO, &timeoutValue, sizeof(timeoutValue));
+	setsockopt(l2capFDs.interruptSocket, SOL_SOCKET, SO_RCVTIMEO, &timeoutValue, sizeof(timeoutValue));
+
 	bdaddr_t targetMac;
 	if(str2ba(switchAddress, &targetMac) < 0)
 	{

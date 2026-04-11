@@ -1,9 +1,11 @@
+#include <chrono>
 #include <iostream>
 #include <memory>
 #include <print>
 #include <cstdlib>
 #include <signal.h>
 
+#include <thread>
 #include <unistd.h>
 #include <bluetooth/bluetooth.h>
 #include <bluetooth/hci.h>
@@ -36,57 +38,40 @@ int main()
 	}
 	signal(SIGINT, signalHandle);
 
-	std::unique_ptr<Controller> controllerUniquePtr = std::make_unique<Controller>(ControllerType::ProController);
-
+	std::unique_ptr<Controller> controllerUniquePtr;// = std::make_unique<Controller>(ControllerType::ProController);
 	std::string getlineString;
-	std::println("type \"quit\" or \"exit\" to safely exit program");
-	std::print("{} > ", printPrefix);
-	while(std::getline(std::cin, getlineString))
+
+	std::println("{} choose controller type:", printPrefix);
+	std::println("1. ProController");
+	std::println("2. LeftJoycon");
+	std::println("3. RightJoycon");
+	std::getline(std::cin, getlineString);
+	for(size_t x = 0; x < getlineString.size(); ++x)
 	{
-		sigintTwice = false;
-		if(getlineString.find("help") != std::string::npos)
-		{
-			std::println("type \"quit\" or \"exit\" to safely exit program");
-			std::println("type \"connect\" to start connecting");
-			std::println("type \"pair\" to start pairing");
-			std::println("type \"pro\" to start swap to pro-controller");
-			std::println("type \"left\" to start swap to left-joycon");
-			std::println("type \"right\" to start swap to right-joycon");
-		} else if
-		(
-			getlineString.find("quit") != std::string::npos ||
-			getlineString.find("exit") != std::string::npos
-		)
-		{
-			std::println("{} exiting...", printPrefix);
-			controllerUniquePtr->stopLoops();
-			break;
-		} else if(getlineString.find("connect") != std::string::npos)
-		{
-			controllerUniquePtr->connectToSwitch();
-		} else if(getlineString.find("pair") != std::string::npos)
-		{
-			controllerUniquePtr->pairToSwitch();
-		} else if(getlineString.find("pro") != std::string::npos)
-		{
-			controllerUniquePtr.reset();
-			controllerUniquePtr = std::make_unique<Controller>(ControllerType::ProController);
-			std::println("swapped to ProController");
-		} else if(getlineString.find("left") != std::string::npos)
-		{
-			controllerUniquePtr.reset();
-			controllerUniquePtr = std::make_unique<Controller>(ControllerType::LeftJoycon);
-			std::println("swapped to LeftJoycon");
-		} else if(getlineString.find("right") != std::string::npos)
-		{
-			controllerUniquePtr.reset();
-			controllerUniquePtr = std::make_unique<Controller>(ControllerType::RightJoycon);
-			std::println("swapped to RightJoycon");
-		}   else
-		{
-			std::println("uknown command");
-		}
-		std::print("{} > ", printPrefix);
+		getlineString.at(x) = std::tolower(getlineString.at(x));
+	}
+
+	if(getlineString.find("1") != std::string::npos || getlineString.find("pro") != std::string::npos)
+	{
+		std::println("{} creating ProController...", printPrefix);
+		controllerUniquePtr = std::make_unique<Controller>(ControllerType::ProController);
+	} else if(getlineString.find("2") != std::string::npos || getlineString.find("left") != std::string::npos)
+	{
+		std::println("{} creating LeftJoycon...", printPrefix);
+		controllerUniquePtr = std::make_unique<Controller>(ControllerType::LeftJoycon);
+	} else if(getlineString.find("3") != std::string::npos || getlineString.find("right") != std::string::npos)
+	{
+		std::println("{} creating RightJoycon...", printPrefix);
+		controllerUniquePtr = std::make_unique<Controller>(ControllerType::RightJoycon);
+	} else
+	{
+		std::println("{} creating default ProController...", printPrefix);
+		controllerUniquePtr = std::make_unique<Controller>(ControllerType::ProController);
+	}
+
+	while(true)
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
 	}
 
 	std::println("{} done.", printPrefix);
