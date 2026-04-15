@@ -20,6 +20,23 @@ std::optional<std::string> MessageQueue::getNextMessage()
 	{
 		return std::nullopt;
 	}
+
+	if(messages.size() > globMessageThreshold)
+	{
+		std::string globbedMessage = messages.front() + '\n';
+		messages.pop();
+		while(!messages.empty())
+		{
+			globbedMessage += messages.front();
+			messages.pop();
+			if(!messages.empty())
+			{
+				globbedMessage += '\n';
+			}
+		}
+		return globbedMessage;
+	}
+
 	std::string front = messages.front();
 	messages.pop();
 	return std::optional<std::string>(front);

@@ -1324,8 +1324,19 @@ void Controller::SDL3ControllerLoop()
 						}
 						break;
 						case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
-							Right = false;
-						break;
+						{
+							if(controllerType == ControllerType::ProController)
+							{
+								Right = false;
+							} else if(controllerType == ControllerType::LeftJoycon)
+							{
+								Down = false;
+							} else
+							{
+								X = false;
+							}
+							break;
+						}
 						case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
 						{
 							if(controllerType == ControllerType::ProController)
@@ -1548,11 +1559,6 @@ bool Controller::isPaired() const
 	return paired;
 }
 
-Color Controller::getBodyColor() const
-{
-	return bodyColor;
-}
-
 ControllerType Controller::getControllerType() const
 {
 	return controllerType;
@@ -1598,10 +1604,137 @@ ControllerButtonJoystickStates Controller::getControllerButtonsStates() const
 	controllerButtonAndJoystickStates.ZL = ZL;
 
 	//joysticks
-	controllerButtonAndJoystickStates.leftJoystickHatData = StickHatData::Neutral;
-	controllerButtonAndJoystickStates.rightJoystickHatData = StickHatData::Neutral;
+	controllerButtonAndJoystickStates.leftJoystickHatData = generateJoystickStickHatData();
+	controllerButtonAndJoystickStates.rightJoystickHatData = generateJoystickStickHatData(false);
 
 	return controllerButtonAndJoystickStates;
+}
+
+bool Controller::buttonsUpdated() const
+{
+	static bool prevState_Y = false;
+	static bool prevState_X = false;
+	static bool prevState_B = false;
+	static bool prevState_A = false;
+	static bool prevState_RightSR = false;
+	static bool prevState_RightSL = false;
+	static bool prevState_R = false;
+	static bool prevState_ZR = false;
+
+	//shared
+	static bool prevState_Minus = false;
+	static bool prevState_Plus = false;
+	static bool prevState_RStick = false;
+	static bool prevState_LStick = false;
+	static bool prevState_Home = false;
+	static bool prevState_Capture = false;
+	static bool prevState_ChargingGrip = false;
+
+	//left
+	static bool prevState_Down = false;
+	static bool prevState_Up = false;
+	static bool prevState_Right = false;
+	static bool prevState_Left = false;
+	static bool prevState_LeftSR = false;
+	static bool prevState_LeftSL = false;
+	static bool prevState_L = false;
+	static bool prevState_ZL = false;
+
+	if
+	(
+		//right
+		prevState_Y != Y ||
+		prevState_X != X ||
+		prevState_B != B ||
+		prevState_A != A ||
+		prevState_RightSR != RightSR ||
+		prevState_RightSL != RightSL ||
+		prevState_R != R ||
+		prevState_ZR != ZR ||
+
+		//shared
+		prevState_Minus != Minus ||
+		prevState_Plus != Plus ||
+		prevState_RStick != RStick ||
+		prevState_LStick != LStick ||
+		prevState_Home != Home ||
+		prevState_Capture != Capture ||
+		prevState_ChargingGrip != ChargingGrip ||
+
+		//left
+		prevState_Down != Down ||
+		prevState_Up != Up ||
+		prevState_Right != Right ||
+		prevState_Left != Left ||
+		prevState_LeftSR != LeftSR ||
+		prevState_LeftSL != LeftSL ||
+		prevState_L != L ||
+		prevState_ZL != ZL
+	)
+	{
+		//right
+		prevState_Y = Y;
+		prevState_X = X;
+		prevState_B = B;
+		prevState_A = A;
+		prevState_RightSR = RightSR;
+		prevState_RightSL = RightSL;
+		prevState_R = R;
+		prevState_ZR = ZR;
+
+		//shared
+		prevState_Minus = Minus;
+		prevState_Plus = Plus;
+		prevState_RStick = RStick;
+		prevState_LStick = LStick;
+		prevState_Home = Home;
+		prevState_Capture = Capture;
+		prevState_ChargingGrip = ChargingGrip;
+
+		//left
+		prevState_Down = Down;
+		prevState_Up = Up;
+		prevState_Right = Right;
+		prevState_Left = Left;
+		prevState_LeftSR = LeftSR;
+		prevState_LeftSL = LeftSL;
+		prevState_L = L;
+		prevState_ZL = ZL;
+
+		return true;
+	}
+
+	return false;
+}
+
+bool Controller::sticksUpdated() const
+{
+	static int16_t prevLeftJoystickX = 0;
+	static int16_t prevLeftJoystickY = 0;
+	static int16_t prevRightJoystickX = 0;
+	static int16_t prevRightJoystickY = 0;
+
+	if
+	(
+		prevLeftJoystickX == leftJoystickX ||
+		prevLeftJoystickY == leftJoystickY ||
+		prevRightJoystickX == rightJoystickX ||
+		prevRightJoystickY == rightJoystickY
+	)
+	{
+
+		prevLeftJoystickX = leftJoystickX;
+		prevLeftJoystickY = leftJoystickY;
+		prevRightJoystickX = rightJoystickX;
+		prevRightJoystickY = rightJoystickY;
+		return true;
+	}
+	return false;
+}
+
+Color Controller::getBodyColor() const
+{
+	return bodyColor;
 }
 
 Color Controller::getButtonsColor() const
@@ -1766,103 +1899,6 @@ bool Controller::pairToSwitch()
 	return true;
 }
 
-bool Controller::buttonsUpdated()
-{
-	static bool prevState_Y = false;
-	static bool prevState_X = false;
-	static bool prevState_B = false;
-	static bool prevState_A = false;
-	static bool prevState_RightSR = false;
-	static bool prevState_RightSL = false;
-	static bool prevState_R = false;
-	static bool prevState_ZR = false;
-
-	//shared
-	static bool prevState_Minus = false;
-	static bool prevState_Plus = false;
-	static bool prevState_RStick = false;
-	static bool prevState_LStick = false;
-	static bool prevState_Home = false;
-	static bool prevState_Capture = false;
-	static bool prevState_ChargingGrip = false;
-
-	//left
-	static bool prevState_Down = false;
-	static bool prevState_Up = false;
-	static bool prevState_Right = false;
-	static bool prevState_Left = false;
-	static bool prevState_LeftSR = false;
-	static bool prevState_LeftSL = false;
-	static bool prevState_L = false;
-	static bool prevState_ZL = false;
-
-	if
-	(
-		//right
-		prevState_Y != Y ||
-		prevState_X != X ||
-		prevState_B != B ||
-		prevState_A != A ||
-		prevState_RightSR != RightSR ||
-		prevState_RightSL != RightSL ||
-		prevState_R != R ||
-		prevState_ZR != ZR ||
-
-		//shared
-		prevState_Minus != Minus ||
-		prevState_Plus != Plus ||
-		prevState_RStick != RStick ||
-		prevState_LStick != LStick ||
-		prevState_Home != Home ||
-		prevState_Capture != Capture ||
-		prevState_ChargingGrip != ChargingGrip ||
-
-		//left
-		prevState_Down != Down ||
-		prevState_Up != Up ||
-		prevState_Right != Right ||
-		prevState_Left != Left ||
-		prevState_LeftSR != LeftSR ||
-		prevState_LeftSL != LeftSL ||
-		prevState_L != L ||
-		prevState_ZL != ZL
-	)
-	{
-		//right
-		prevState_Y = Y;
-		prevState_X = X;
-		prevState_B = B;
-		prevState_A = A;
-		prevState_RightSR = RightSR;
-		prevState_RightSL = RightSL;
-		prevState_R = R;
-		prevState_ZR = ZR;
-
-		//shared
-		prevState_Minus = Minus;
-		prevState_Plus = Plus;
-		prevState_RStick = RStick;
-		prevState_LStick = LStick;
-		prevState_Home = Home;
-		prevState_Capture = Capture;
-		prevState_ChargingGrip = ChargingGrip;
-
-		//left
-		prevState_Down = Down;
-		prevState_Up = Up;
-		prevState_Right = Right;
-		prevState_Left = Left;
-		prevState_LeftSR = LeftSR;
-		prevState_LeftSL = LeftSL;
-		prevState_L = L;
-		prevState_ZL = ZL;
-
-		return true;
-	}
-
-	return false;
-}
-
 char Controller::generateButtonStatusRight()
 {
 	return Y
@@ -1915,10 +1951,10 @@ char Controller::getRandomVibratorNibble()
 	return 0x90;
 }
 
-StickHatData Controller::generateJoystickStickHatData(bool leftJoystick)
+StickHatData Controller::generateJoystickStickHatData(bool leftJoystick) const
 {
-	int targetJoystickX = leftJoystick ? leftJoystickX : rightJoystickX;
-	int targetJoystickY = leftJoystick ? leftJoystickY : rightJoystickY;
+	const int16_t targetJoystickX = leftJoystick ? leftJoystickX : rightJoystickX;
+	const int16_t targetJoystickY = leftJoystick ? leftJoystickY : rightJoystickY;
 
 	//stick hat data
 	/*
@@ -1931,7 +1967,7 @@ StickHatData Controller::generateJoystickStickHatData(bool leftJoystick)
 				  positive y
 	*/
 	//y=2x, y=(1/2)x, y=-2x, y=-(1/2)x
-	if(targetJoystickX == 0 && targetJoystickY == 0)
+	if(abs(targetJoystickX) <= joystickDeadZone && abs(targetJoystickY) <= joystickDeadZone)
 	{
 		return StickHatData::Neutral;
 	} else if(abs(targetJoystickY) >= 2 * abs(targetJoystickX))

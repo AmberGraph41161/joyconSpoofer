@@ -113,6 +113,9 @@ public:
 	unsigned char getPlayerLightBitField() const;
 	ControllerButtonJoystickStates getControllerButtonsStates() const;
 
+	bool buttonsUpdated() const;
+	bool sticksUpdated() const;
+
 	Color getBodyColor() const;
 	Color getButtonsColor() const;
 	Color getLeftGripColor() const;
@@ -139,7 +142,7 @@ private:
 	std::atomic<bool> paired = false;
 
 	const int axisDeadZone = 100;
-	const int joystickDeadZone = 0;
+	const int joystickDeadZone = 10;
 	std::atomic<int16_t> leftJoystickX = 0;
 	std::atomic<int16_t> leftJoystickY = 0;
 	std::atomic<int16_t> rightJoystickX = 0;
@@ -194,13 +197,12 @@ private:
 	bool connectToSwitch();
 	bool pairToSwitch();
 
-	bool buttonsUpdated();
 	char generateButtonStatusRight();
 	char generateButtonStatusShared();
 	char generateButtonStatusLeft();
 	char getRandomVibratorNibble();
 
-	StickHatData generateJoystickStickHatData(bool leftJoystick = true);
+	StickHatData generateJoystickStickHatData(bool leftJoystick = true) const;
 
 	void communicationLoop();
 	void SDL3ControllerLoop();

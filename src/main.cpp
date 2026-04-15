@@ -70,7 +70,7 @@ std::wstring generatePlayerLightsAsciiArt(unsigned char playerLight)
 	return lights;
 }
 
-std::array<std::wstring, 3> generateJoystickHatAsciiArt(StickHatData stickHatData)
+std::array<std::wstring, 3> generateJoystickHatAsciiArt(StickHatData stickHatData, bool joystickPressed)
 {
 	std::array<std::wstring, 3> joystickHatAsciiData =
 	{
@@ -79,7 +79,15 @@ std::array<std::wstring, 3> generateJoystickHatAsciiArt(StickHatData stickHatDat
 		L"╰───╯"
 	};
 
-	const wchar_t joystickHatWChar = L'○';
+	wchar_t joystickHatWChar;
+	if(joystickPressed)
+	{
+		joystickHatWChar = L'●';
+	} else
+	{
+		joystickHatWChar = L'○';
+	}
+
 	switch(stickHatData)
 	{
 			case StickHatData::Up:
@@ -118,8 +126,8 @@ int printControllerAsciiArt(const Controller& controller, WINDOW* window, unsign
 	ControllerType controllerType = controller.getControllerType();
 	ControllerButtonJoystickStates bs = controller.getControllerButtonsStates();
 
-	const std::array<std::wstring, 3> leftJoystickHatAsciiArt = generateJoystickHatAsciiArt(bs.leftJoystickHatData);
-	const std::array<std::wstring, 3> rightJoystickHatAsciiArt = generateJoystickHatAsciiArt(bs.rightJoystickHatData);
+	const std::array<std::wstring, 3> leftJoystickHatAsciiArt = generateJoystickHatAsciiArt(bs.leftJoystickHatData, bs.LStick);
+	const std::array<std::wstring, 3> rightJoystickHatAsciiArt = generateJoystickHatAsciiArt(bs.rightJoystickHatData, bs.RStick);
 	std::array<std::wstring, 11> controllerAsciiArt;
 	std::pair<unsigned int, unsigned int> controllerPlayerLightsAsciiCoords;
 	std::vector<std::pair<unsigned int, unsigned int>> controllerButtonAsciiCoords;
@@ -198,12 +206,12 @@ int printControllerAsciiArt(const Controller& controller, WINDOW* window, unsign
 			*/
 			std::format(L""),
 			std::format(L"                   {}", generatePlayerLightsAsciiArt(controller.getPlayerLightBitField())),
-			std::format(L"         {}               {}", bs.LeftSR ? L"⎽⎽⎽⎽⎽⎽" : L"╭────╮", bs.LeftSL ? L"⎽⎽⎽⎽⎽⎽" : L"╭────╮"),
+			std::format(L"         {}               {}", bs.LeftSL ? L"⎽⎽⎽⎽⎽⎽" : L"╭────╮", bs.LeftSR ? L"⎽⎽⎽⎽⎽⎽" : L"╭────╮"),
 			std::format(L"┌────────╯ SL ╰───────────────╯ SR ╰────────┐"),
 			std::format(L"│ {}                                         │", bs.Minus ? L'|' : L'❚'),
-			std::format(L"│       {}                {}     {}        │", leftJoystickHatAsciiArt.at(0), bs.Up ? L'↑' : L'⮉', bs.Capture ? L'■' : L'◘'),
-			std::format(L"│       {}              {}   {}            │", leftJoystickHatAsciiArt.at(1), bs.Left ? L'←' : L'⮈', bs.Right ? L'→' : L'⮊'),
-			std::format(L"⎝       {}                {}              ⎠", leftJoystickHatAsciiArt.at(2), bs.Down ? L'↓' : L'⮋'),
+			std::format(L"│       {}                {}     {}        │", leftJoystickHatAsciiArt.at(0), bs.Right ? L'↑' : L'⮉', bs.Capture ? L'■' : L'◘'),
+			std::format(L"│       {}              {}   {}            │", leftJoystickHatAsciiArt.at(1), bs.Up ? L'←' : L'⮈', bs.Down ? L'→' : L'⮊'),
+			std::format(L"⎝       {}                {}              ⎠", leftJoystickHatAsciiArt.at(2), bs.Left ? L'↓' : L'⮋'),
 			std::format(L" ╲⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽╱"),
 			std::format(L""),
 			std::format(L"")
@@ -237,12 +245,12 @@ int printControllerAsciiArt(const Controller& controller, WINDOW* window, unsign
 			*/
 			std::format(L""),
 			std::format(L"                   {}", generatePlayerLightsAsciiArt(controller.getPlayerLightBitField())),
-			std::format(L"         {}               {}", bs.LeftSR ? L"⎽⎽⎽⎽⎽⎽" : L"╭────╮", bs.LeftSL ? L"⎽⎽⎽⎽⎽⎽" : L"╭────╮"),
+			std::format(L"         {}               {}", bs.RightSL ? L"⎽⎽⎽⎽⎽⎽" : L"╭────╮", bs.RightSR ? L"⎽⎽⎽⎽⎽⎽" : L"╭────╮"),
 			std::format(L"┌────────╯ SL ╰───────────────╯ SR ╰────────┐"),
 			std::format(L"│                                         {} │", bs.Plus ? L'+' : L'✚'),
-			std::format(L"│        {}     {}                 {}      │", bs.Home ? L'△' : L'⌂', rightJoystickHatAsciiArt.at(0), bs.Y ? L'⓿' : L'Ⓨ'),
-			std::format(L"│              {}               {}   {}    │", rightJoystickHatAsciiArt.at(1), bs.B ? L'⓿' : L'Ⓑ', bs.X ? L'⓿' : L'Ⓧ'),
-			std::format(L"⎝              {}                 {}      ⎠", rightJoystickHatAsciiArt.at(2), bs.A ? L'⓿' : L'Ⓐ'),
+			std::format(L"│        {}     {}                 {}      │", bs.Home ? L'△' : L'⌂', leftJoystickHatAsciiArt.at(0), bs.Y ? L'⓿' : L'Ⓨ'),
+			std::format(L"│              {}               {}   {}    │", leftJoystickHatAsciiArt.at(1), bs.B ? L'⓿' : L'Ⓑ', bs.X ? L'⓿' : L'Ⓧ'),
+			std::format(L"⎝              {}                 {}      ⎠", leftJoystickHatAsciiArt.at(2), bs.A ? L'⓿' : L'Ⓐ'),
 			std::format(L" ╲⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽⎽╱"),
 			std::format(L""),
 			std::format(L"")
@@ -338,13 +346,19 @@ int main()
 
 	int input = ' ';
 	bool forcePrintNextFrame = true;
-	int getchTimeoutMilliseconds = 10;
+	int getchTimeoutMilliseconds = 15;
 	timeout(getchTimeoutMilliseconds);
 	while(input != 'q')
 	{
 		input = getch();
 
-		if(input != ERR || forcePrintNextFrame)
+		bool controllerButtonsOrSticksUpdated = false;
+		if(controllerPtr != nullptr && (controllerPtr->buttonsUpdated() || controllerPtr->sticksUpdated()))
+		{
+			controllerButtonsOrSticksUpdated = true;
+		}
+
+		if(input != ERR || forcePrintNextFrame || controllerButtonsOrSticksUpdated)
 		{
 			forcePrintNextFrame = false;
 
@@ -360,12 +374,14 @@ int main()
 				mvwin(messagesWindow, messagesWindowY, messagesWindowX);
 			}
 
-			mvwprintw(stdscr, printYCoord, 0, "press 'q' to quit at anytime");
-			mvwprintw(stdscr, ++printYCoord, 0, "press 'R' to swap controllerType");
 			if(input == 'R')
 			{
 				controllerPtr.reset();
+				clear();
 			}
+
+			mvwprintw(stdscr, printYCoord, 0, "press 'q' to quit at anytime");
+			mvwprintw(stdscr, ++printYCoord, 0, "press 'R' to swap controllerType");
 
 			if(controllerPtr == nullptr)
 			{
@@ -395,7 +411,7 @@ int main()
 					);
 					forcePrintNextFrame = true;
 				}
-			} else if(controllerPtr != nullptr)
+			} else
 			{
 				printYCoord += printControllerAsciiArt(*controllerPtr, stdscr, ++printYCoord, 0);
 				ControllerType controllerType = controllerPtr->getControllerType();
@@ -413,7 +429,6 @@ int main()
 				mvwprintw(stdscr, ++printYCoord, 0, "isConnected: %s", controllerPtr->isConnected() ? "true" : "false");
 				mvwprintw(stdscr, ++printYCoord, 0, "isPairing: %s", controllerPtr->isPairing() ? "true" : "false");
 				mvwprintw(stdscr, ++printYCoord, 0, "isPaired: %s", controllerPtr->isPaired() ? "true" : "false");
-
 			}
 			refresh();
 		}
