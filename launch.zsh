@@ -83,4 +83,7 @@ sudo btmgmt public-addr "$currentMac"
 echo "[$0] starting regular bluetooth systemd service"
 sudo systemctl enable --now bluetooth
 
+echo "[$0] sleeping 1 second to make sure you don't relaunch script too fast and cause issues"
+sleep 1
+
 echo "[$0] done!"

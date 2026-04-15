@@ -5,6 +5,7 @@
 #include <chrono>
 #include <sdbus-c++/sdbus-c++.h>
 
+#include "MessageQueue.hpp"
 #include "bluetoothSocket.h"
 #include "BluezDbus.hpp"
 
@@ -29,24 +30,71 @@ enum class InputReportMode
 	Simple_HID_Mode = 0x3F
 };
 
-enum class PlayerLight
+enum class StickHatData
 {
-	Player1 = 0b00000001,
-	Player2 = 0b00000011,
-	Player3 = 0b00000111,
-	Player4 = 0b00001111,
-	FlashPlayer1 = 0b00010000,
-	FlashPlayer2 = 0b00110000,
-	FlashPlayer3 = 0b01110000,
-	FlashPlayer4 = 0b11110000,
+	/*
+	| SL | SYNC | SR |
+	| --:|:----:|:-- |
+	| 7  |  0   |  1 |
+	| 6  |  8   |  2 |
+	| 5  |  4   |  3 |
+	*/
+	Up = 0,
+	UpRight = 1,
+	Right = 2,
+	DownRight = 3,
+	Down = 4,
+	DownLeft = 5,
+	Left = 6,
+	UpLeft = 7,
+	Neutral = 8
 };
 
 struct Color
 {
 	Color(unsigned char r, unsigned char g, unsigned char b) : r(r), g(g), b(b) {};
+	Color();
 	unsigned char r = 0;
 	unsigned char g = 0;
 	unsigned char b = 0;
+};
+
+struct ControllerButtonJoystickStates
+{
+	//right
+	bool Y = false;
+	bool X = false;
+	bool B = false;
+	bool A = false;
+	bool RightSR = false;
+	bool RightSL = false;
+	bool R = false;
+	bool ZR = false;
+
+	//shared
+	bool Minus = false;
+	bool Plus = false;
+	bool RStick = false;
+	bool LStick = false;
+	bool Home = false;
+	bool Capture = false;
+	bool ChargingGrip = false;
+
+	bool PairButton = false;
+
+	//left
+	bool Down = false;
+	bool Up = false;
+	bool Right = false;
+	bool Left = false;
+	bool LeftSR = false;
+	bool LeftSL = false;
+	bool L = false;
+	bool ZL = false;
+
+	//joysticks
+	StickHatData leftJoystickHatData = StickHatData::Neutral;
+	StickHatData rightJoystickHatData = StickHatData::Neutral;
 };
 
 class Controller
@@ -56,19 +104,19 @@ public:
 	~Controller();
 	void stopLoops();
 
-	bool connectToSwitch();
-	bool pairToSwitch();
-	bool isConnecting();
-	bool isConnected();
-	bool isPairing();
-	bool isPaired();
+	bool isConnecting() const;
+	bool isConnected() const;
+	bool isPairing() const;
+	bool isPaired() const;
 
-	PlayerLight getPlayerLight();
+	ControllerType getControllerType() const;
+	unsigned char getPlayerLightBitField() const;
+	ControllerButtonJoystickStates getControllerButtonsStates() const;
 
-	Color getBodyColor();
-	Color getButtonsColor();
-	Color getLeftGripColor();
-	Color getRightGripColor();
+	Color getBodyColor() const;
+	Color getButtonsColor() const;
+	Color getLeftGripColor() const;
+	Color getRightGripColor() const;
 	void setBodyColor(Color color);
 	void setButtonsColor(Color color);
 	void setLeftGripColor(Color color);
@@ -76,10 +124,11 @@ public:
 
 private:
 	const std::string printPrefix = "[Controller]";
+	MessageQueue& messageQueue = MessageQueue::getInstance();
 
 	ControllerType controllerType;
 	InputReportMode inputReportMode = InputReportMode::Simple_HID_Mode;
-	PlayerLight playerLight;
+	unsigned char playerLightBitField = 0;
 	std::unique_ptr<BluezDbus> bluezDbus;
 
 	const int reconnectionAttemptsMax = 4;
@@ -142,12 +191,16 @@ private:
 	Color leftGripColor{0x00, 0xFF, 0x00};
 	Color rightGripColor{0x00, 0x00, 0xFF};
 
-	bool buttonsUpdated();
+	bool connectToSwitch();
+	bool pairToSwitch();
 
+	bool buttonsUpdated();
 	char generateButtonStatusRight();
 	char generateButtonStatusShared();
 	char generateButtonStatusLeft();
 	char getRandomVibratorNibble();
+
+	StickHatData generateJoystickStickHatData(bool leftJoystick = true);
 
 	void communicationLoop();
 	void SDL3ControllerLoop();

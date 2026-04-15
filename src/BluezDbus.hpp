@@ -8,6 +8,7 @@
 #include <bluetooth/hci.h>
 #include <bluetooth/hci_lib.h>
 
+#include "MessageQueue.hpp"
 #include "BluezAgent.hpp"
 #include "BluezProfile.hpp"
 
@@ -44,6 +45,7 @@ public:
 private:
 	const std::string printPrefix = "[BluezDbus]";
 	const std::string pairedSavedSwitchMacFilePath = "resources/pairedSwitchMac.txt";
+	MessageQueue& messageQueue = MessageQueue::getInstance();
 
 	bool getManagedObjects(ManagedObjects& managedObjects);
 	void printSdbusError(sdbus::Error& error);

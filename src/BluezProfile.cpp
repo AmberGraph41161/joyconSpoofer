@@ -15,18 +15,18 @@ BluezProfile::BluezProfile(sdbus::IConnection& systemBusConnection, std::string 
 	(
 		sdbus::registerMethod("Release").implementedAs
 		(
-			[]()
+			[this]()
 			{
-				std::println("BluezProfile Release called");
+				messageQueue.queueMessage(std::format("{} BluezProfile Release called", printPrefix));
 			}
 		),
 		sdbus::registerMethod("NewConnection").withInputParamNames("device", "fd", "fd_properties").implementedAs
 		(
-			[](sdbus::ObjectPath object, sdbus::UnixFd fd, std::map<std::string, sdbus::Variant> fd_properties)
+			[this](sdbus::ObjectPath object, sdbus::UnixFd fd, std::map<std::string, sdbus::Variant> fd_properties)
 			{
-				std::println("NewConnection");
-				std::println("fd: {}", fd.get());
-				std::println("properties:");
+				messageQueue.queueMessage(std::format("{} NewConnection", printPrefix));
+				messageQueue.queueMessage(std::format("fd: {}", fd.get()));
+				messageQueue.queueMessage(std::format("properties:"));
 				for
 				(
 					std::map<std::string, sdbus::Variant>::iterator it = fd_properties.begin();
@@ -34,34 +34,39 @@ BluezProfile::BluezProfile(sdbus::IConnection& systemBusConnection, std::string 
 					++it
 				)
 				{
-					std::print("Key: {}, Value: ", it->first);
+					messageQueue.queueMessage(std::format("Key: {}, Value: ", it->first));
 					if(strcmp(it->second.peekValueType(), "s") == 0)
 					{
-						std::print("{}", it->second.get<std::string>());
+						messageQueue.queueMessage(std::format("{}", it->second.get<std::string>()));
 					} else if(strcmp(it->second.peekValueType(), "i") == 0)
 					{
-						std::print("{}", it->second.get<int32_t>());
+						messageQueue.queueMessage(std::format("{}", it->second.get<int32_t>()));
 					} else if(strcmp(it->second.peekValueType(), "u") == 0)
 					{
-						std::print("{}", it->second.get<uint32_t>());
+						messageQueue.queueMessage(std::format("{}", it->second.get<uint32_t>()));
 					} else if(strcmp(it->second.peekValueType(), "b") == 0)
 					{
-						std::print("{}", it->second.get<bool>());
+						messageQueue.queueMessage(std::format("{}", it->second.get<bool>()));
 					} else if(strcmp(it->second.peekValueType(), "d") == 0)
 					{
-						std::print("{}", it->second.get<double>());
+						messageQueue.queueMessage(std::format("{}", it->second.get<double>()));
 					} else if(strcmp(it->second.peekValueType(), "t") == 0)
 					{
-						std::print("{}", it->second.get<uint64_t>());
+						messageQueue.queueMessage(std::format("{}", it->second.get<uint64_t>()));
 					} else if(strcmp(it->second.peekValueType(), "o") == 0)
 					{
-						std::print("{}", it->second.get<sdbus::ObjectPath>());
+						messageQueue.queueMessage(std::format("{}", it->second.get<sdbus::ObjectPath>()));
 					}
-					std::print("\n");
+					messageQueue.queueMessage(std::format("\n"));
 				}
 			}
 		)
 	).forInterface(bluezProfileInterfaceName);
+}
+
+BluezProfile::~BluezProfile()
+{
+	messageQueue.queueMessage(std::format("{} BluezProfile Destroyed!", printPrefix));
 }
 
 sdbus::InterfaceName BluezProfile::getInferfaceName()
@@ -95,7 +100,7 @@ std::string BluezProfile::getServiceRecord()
 		read.open(".." / serviceRecordPath);
 		if(read.fail())
 		{
-			std::println(stderr, "failed to read/find {}", serviceRecordPath.string());
+			messageQueue.queueMessage(std::format("failed to read/find {}", serviceRecordPath.string()));
 			return "";
 		}
 	}
@@ -137,7 +142,7 @@ std::string BluezProfile::getRandomUUID()
 		returnString += oneOrTwo(mt) == 1 ? nums(mt) : chars(mt);
 	}
 
-	std::println("randomly generated bluetooth profile UUID: {}", returnString);
+	messageQueue.queueMessage(std::format("randomly generated bluetooth profile UUID: {}", returnString));
 	return returnString;
 }
 

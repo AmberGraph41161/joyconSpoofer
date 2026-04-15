@@ -15,5 +15,12 @@ add_executable(
 	src/bluetoothSocket.c
 	src/Controller.cpp
 	src/BluezDbus.cpp
+	src/MessageQueue.cpp
 )
-target_link_libraries(${PROJECT_NAME} PRIVATE SDBusCpp::sdbus-c++ bluetooth SDL3)
+target_link_libraries(
+	${PROJECT_NAME} PRIVATE
+	SDBusCpp::sdbus-c++
+	bluetooth
+	SDL3
+	ncursesw
+)

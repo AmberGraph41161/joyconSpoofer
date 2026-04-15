@@ -1,19 +1,17 @@
 #include "BluezDbus.hpp"
 
 #include <memory>
-#include <print>
 #include <fstream>
+#include <string>
+#include <thread>
 #include <sdbus-c++/sdbus-c++.h>
 
 #include <bluetooth/bluetooth.h>
 #include <bluetooth/hci.h>
 #include <bluetooth/hci_lib.h>
-#include <string>
-#include <thread>
 
 #include "BluezAgent.hpp"
 #include "BluezProfile.hpp"
-#include "bluetoothSocket.h"
 
 BluezDbus::BluezDbus(std::string registerProfileName)
 {
@@ -34,10 +32,10 @@ BluezDbus::BluezDbus(std::string registerProfileName)
 		bluezAgentManagerProxy->callMethod("RegisterAgent")
 			.onInterface(bluezAgentManagerInterfaceName)
 			.withArguments(bluezAgent->getObjectPath(), bluezAgent->getCapability());
-		std::println("{} RegisterAgent", printPrefix);
+		messageQueue.queueMessage(std::format("{} RegisterAgent", printPrefix));
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to RegisterAgent", printPrefix);
+		messageQueue.queueMessage(std::format("{} failed to RegisterAgent", printPrefix));
 		printSdbusError(error);
 	}
 
@@ -46,30 +44,30 @@ BluezDbus::BluezDbus(std::string registerProfileName)
 		bluezAgentManagerProxy->callMethod("RequestDefaultAgent")
 			.onInterface(bluezAgentManagerInterfaceName)
 			.withArguments(bluezAgent->getObjectPath());
-		std::println("{} RequestDefaultAgent", printPrefix);
+		messageQueue.queueMessage(std::format("{} RequestDefaultAgent", printPrefix));
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to RequestDefaultAgent", printPrefix);
+		messageQueue.queueMessage(std::format("{} failed to RequestDefaultAgent", printPrefix));
 		printSdbusError(error);
 	}
 
 	try
 	{
 		bluezAdapterProxy->setProperty("Powered").onInterface(bluezAdapterInterfaceName).toValue(true);
-		std::println("{} bluetooth power on", printPrefix);
+		messageQueue.queueMessage(std::format("{} bluetooth power on", printPrefix));
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to bluetooth power on", printPrefix);
+		messageQueue.queueMessage(std::format("{} failed to bluetooth power on", printPrefix));
 		printSdbusError(error);
 	}
 
 	try
 	{
 		bluezAdapterProxy->setProperty("Alias").onInterface(bluezAdapterInterfaceName).toValue(bluezProfile->getName());
-		std::println("{} bluetooth alias \"{}\"", printPrefix, bluezProfile->getName());
+		messageQueue.queueMessage(std::format("{} bluetooth alias \"{}\"", printPrefix, bluezProfile->getName()));
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to bluetooth alias \"{}\"", printPrefix, bluezProfile->getName());
+		messageQueue.queueMessage(std::format("{} failed to bluetooth alias \"{}\"", printPrefix, bluezProfile->getName()));
 		printSdbusError(error);
 	}
 
@@ -79,10 +77,10 @@ BluezDbus::BluezDbus(std::string registerProfileName)
 			.onInterface(bluezProfileManagerInterfaceName)
 			//.withArguments(bluezProfile->getObjectPath(), bluezProfile->getRandomUUID(), bluezProfile->getOptions());
 			.withArguments(bluezProfile->getObjectPath(), bluezProfile->getControllerUUID(), bluezProfile->getOptions());
-		std::println("{} RegisterProfile", printPrefix);
+		messageQueue.queueMessage(std::format("{} RegisterProfile", printPrefix));
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to RegisterProfile", printPrefix);
+		messageQueue.queueMessage(std::format("{} failed to RegisterProfile", printPrefix));
 		printSdbusError(error);
 	}
 
@@ -91,24 +89,24 @@ BluezDbus::BluezDbus(std::string registerProfileName)
 		std::vector<std::string> advertisedSdpRecordUUIDs = bluezAdapterProxy->getProperty("UUIDs")
 			.onInterface(bluezAdapterInterfaceName)
 			.get<std::vector<std::string>>();
-		std::println("{} advertised SDP Record UUIDs:", printPrefix);
+		messageQueue.queueMessage(std::format("{} advertised SDP Record UUIDs:", printPrefix));
 		for(size_t x = 0; x < advertisedSdpRecordUUIDs.size(); ++x)
 		{
-			std::println("{} {}", printPrefix, advertisedSdpRecordUUIDs.at(x));
+			messageQueue.queueMessage(std::format("{} {}", printPrefix, advertisedSdpRecordUUIDs.at(x)));
 		}
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to get sdpRecordUUIDs", printPrefix);
+		messageQueue.queueMessage(std::format("{} failed to get sdpRecordUUIDs", printPrefix));
 		printSdbusError(error);
 	}
 
 	std::this_thread::sleep_for(std::chrono::milliseconds(200)); //hack. Wait, otherwise other dbus calls reset device class for some reason
 	if(setBluetoothClassOfDeviceToGamepadJoystick())
 	{
-		std::println("[joyconSpoofer] bluetooth device class change to Gamepad/Joystick");
+		messageQueue.queueMessage(std::format("[joyconSpoofer] bluetooth device class change to Gamepad/Joystick"));
 	} else
 	{
-		std::println(stderr, "[joyconSpoofer] failed to bluetooth device class change to Gamepad/Joystick");
+		messageQueue.queueMessage(std::format("[joyconSpoofer] failed to bluetooth device class change to Gamepad/Joystick"));
 	}
 }
 
@@ -119,10 +117,10 @@ BluezDbus::~BluezDbus()
 		bluezProfileManagerProxy->callMethod("UnregisterProfile")
 			.onInterface(bluezProfileManagerInterfaceName)
 			.withArguments(bluezProfile->getObjectPath());
-		std::println("{} UnregisterProfile", printPrefix);
+		messageQueue.queueMessage(std::format("{} UnregisterProfile", printPrefix));
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to UnregisterProfile", printPrefix);
+		messageQueue.queueMessage(std::format("{} failed to UnregisterProfile", printPrefix));
 		printSdbusError(error);
 	}
 
@@ -131,51 +129,52 @@ BluezDbus::~BluezDbus()
 		bluezAgentManagerProxy->callMethod("UnregisterAgent")
 			.onInterface(bluezAgentManagerInterfaceName)
 			.withArguments(bluezAgent->getObjectPath());
-		std::println("{} UnregisterAgent", printPrefix);
+		messageQueue.queueMessage(std::format("{} UnregisterAgent", printPrefix));
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to UnregisterAgent", printPrefix);
+		messageQueue.queueMessage(std::format("{} failed to UnregisterAgent", printPrefix));
 		printSdbusError(error);
 	}
 
 	try
 	{
 		bluezAdapterProxy->setProperty("Alias").onInterface(bluezAdapterInterfaceName).toValue("");
-		std::println("{} bluetooth alias reset", printPrefix);
+		messageQueue.queueMessage(std::format("{} bluetooth alias reset", printPrefix));
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to bluetooth alias reset", printPrefix);
+		messageQueue.queueMessage(std::format("{} failed to bluetooth alias reset", printPrefix));
 		printSdbusError(error);
 	}
 	try
 	{
 		bluezAdapterProxy->setProperty("Discoverable").onInterface(bluezAdapterInterfaceName).toValue(false);
-		std::println("{} bluetooth discoverable off", printPrefix);
+		messageQueue.queueMessage(std::format("{} bluetooth discoverable off", printPrefix));
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to bluetooth discoverable off", printPrefix);
+		messageQueue.queueMessage(std::format("{} failed to bluetooth discoverable off", printPrefix));
 		printSdbusError(error);
 	}
 	try
 	{
 		bluezAdapterProxy->setProperty("Pairable").onInterface(bluezAdapterInterfaceName).toValue(false);
-		std::println("{} bluetooth pairable off", printPrefix);
+		messageQueue.queueMessage(std::format("{} bluetooth pairable off", printPrefix));
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to bluetooth pairable off", printPrefix);
+		messageQueue.queueMessage(std::format("{} failed to bluetooth pairable off", printPrefix));
 		printSdbusError(error);
 	}
 	try
 	{
 		bluezAdapterProxy->setProperty("Powered").onInterface(bluezAdapterInterfaceName).toValue(false);
-		std::println("{} bluetooth power off", printPrefix);
+		messageQueue.queueMessage(std::format("{} bluetooth power off", printPrefix));
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to bluetooth power off", printPrefix);
+		messageQueue.queueMessage(std::format("{} failed to bluetooth power off", printPrefix));
 		printSdbusError(error);
 	}
 
 	systemBusConnection->leaveEventLoop();
+	messageQueue.queueMessage(std::format("{} BluezDbus Destroyed!", printPrefix));
 }
 
 bool BluezDbus::setDiscoverable(bool on)
@@ -183,10 +182,10 @@ bool BluezDbus::setDiscoverable(bool on)
 	try
 	{
 		bluezAdapterProxy->setProperty("Discoverable").onInterface(bluezAdapterInterfaceName).toValue(on);
-		std::println("{} bluetooth discoverable {}", printPrefix, on ? "on" : "off");
+		messageQueue.queueMessage(std::format("{} bluetooth discoverable {}", printPrefix, on ? "on" : "off"));
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to bluetooth discoverable {}", printPrefix, on ? "on" : "off");
+		messageQueue.queueMessage(std::format("{} failed to bluetooth discoverable {}", printPrefix, on ? "on" : "off"));
 		printSdbusError(error);
 		return false;
 	}
@@ -198,10 +197,10 @@ bool BluezDbus::setPairable(bool on)
 	try
 	{
 		bluezAdapterProxy->setProperty("Pairable").onInterface(bluezAdapterInterfaceName).toValue(on);
-		std::println("{} bluetooth pairable {}", printPrefix, on ? "on" : "off");
+		messageQueue.queueMessage(std::format("{} bluetooth pairable {}", printPrefix, on ? "on" : "off"));
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to bluetooth pairable off {}", printPrefix, on ? "on" : "off");
+		messageQueue.queueMessage(std::format("{} failed to bluetooth pairable off {}", printPrefix, on ? "on" : "off"));
 		printSdbusError(error);
 		return false;
 	}
@@ -231,10 +230,10 @@ bool BluezDbus::removeAllSavedDevices()
 				bluezAdapterProxy->callMethod("RemoveDevice")
 					.onInterface(bluezAdapterInterfaceName)
 					.withArguments(it->first);
-				std::println("{} removed device {}", printPrefix, it->first.c_str());
+				messageQueue.queueMessage(std::format("{} removed device {}", printPrefix, it->first.c_str()));
 			} catch(sdbus::Error& error)
 			{
-				std::println("{} failed to remove device {}", printPrefix, it->first.c_str());
+				messageQueue.queueMessage(std::format("{} failed to remove device {}", printPrefix, it->first.c_str()));
 				printSdbusError(error);
 				return false;
 			}
@@ -269,7 +268,7 @@ std::string BluezDbus::getTrustAndSaveConnectedDeviceMac()
 				connectedDeviceMac = deviceProxy->getProperty("Address").onInterface(bluezDeviceInterfaceName).get<std::string>();
 			} catch(sdbus::Error& error)
 			{
-				std::println("{} failed to get device Address", printPrefix);
+				messageQueue.queueMessage(std::format("{} failed to get device Address", printPrefix));
 				printSdbusError(error);
 			}
 			try
@@ -277,7 +276,7 @@ std::string BluezDbus::getTrustAndSaveConnectedDeviceMac()
 				deviceProxy->setProperty("Trusted").onInterface(bluezDeviceInterfaceName).toValue(true);
 			} catch(sdbus::Error& error)
 			{
-				std::println("{} failed to trust device {}", printPrefix, connectedDeviceMac);
+				messageQueue.queueMessage(std::format("{} failed to trust device {}", printPrefix, connectedDeviceMac));
 				printSdbusError(error);
 			}
 			break;
@@ -288,7 +287,7 @@ std::string BluezDbus::getTrustAndSaveConnectedDeviceMac()
 	write.open(pairedSavedSwitchMacFilePath, std::fstream::out | std::fstream::trunc);
 	if(write.fail())
 	{
-		std::println(stderr, "{} failed to write to \"{}\"", printPrefix, pairedSavedSwitchMacFilePath);
+		messageQueue.queueMessage(std::format("{} failed to write to \"{}\"", printPrefix, pairedSavedSwitchMacFilePath));
 	} else
 	{
 		write << connectedDeviceMac;
@@ -311,13 +310,13 @@ bool BluezDbus::setBluetoothClassOfDeviceToGamepadJoystick()
 	int deviceSocket = hci_open_dev(deviceId);
 	if(deviceId < 0 || deviceSocket < 0)
 	{
-		std::println(stderr, "failed to open HCI device to set classOfDevice");
+		messageQueue.queueMessage(std::format("failed to open HCI device to set classOfDevice"));
 		return false;
 	}
 
 	if(hci_write_class_of_dev(deviceSocket, gamepadJoystickBluetoothClass, 1000) < 0)
 	{
-		std::println(stderr, "failed to set HCI device to device class {}", gamepadJoystickBluetoothClass);
+		messageQueue.queueMessage(std::format("failed to set HCI device to device class {}", gamepadJoystickBluetoothClass));
 		close(deviceSocket);
 		return false;
 	}
@@ -335,7 +334,7 @@ bool BluezDbus::getManagedObjects(ManagedObjects& managedObjects)
 			.storeResultsTo(managedObjects);
 	} catch(sdbus::Error& error)
 	{
-		std::println("{} failed to GetManagedObjects", printPrefix);
+		messageQueue.queueMessage(std::format("{} failed to GetManagedObjects", printPrefix));
 		printSdbusError(error);
 		return false;
 	}
@@ -344,9 +343,16 @@ bool BluezDbus::getManagedObjects(ManagedObjects& managedObjects)
 
 void BluezDbus::printSdbusError(sdbus::Error& error)
 {
-	std::println(stderr, "ERROR");
-	std::print(stderr, "message: {}", error.getMessage()); //.getMessage() appends newline
-	std::println(stderr, "name: {}", error.getName());
-	std::println(stderr, "isValid: {}", error.isValid());
-	std::println(stderr, "what: {}", error.what());
+	MessageQueue& messageQueue = MessageQueue::getInstance();
+	messageQueue.queueMessage
+	(
+		std::format
+		(
+			"{} ERROR\nmessage: {}\nname: {}\nisValid: {}\nwhat: {}", printPrefix,
+			error.getMessage(),
+			error.getName(),
+			error.isValid(),
+			error.what()
+		)
+	);
 }

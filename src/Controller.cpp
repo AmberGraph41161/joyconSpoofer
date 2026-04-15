@@ -4,7 +4,6 @@
 #include <memory>
 #include <thread>
 #include <chrono>
-#include <print>
 #include <atomic>
 #include <random>
 #include <fstream>
@@ -104,26 +103,6 @@ enum class SpiFlashReadMemoryAddress
 	FactoryConfigurationAndCalibration2 = 0x6020
 };
 
-enum class StickHatData
-{
-	/*
-	| SL | SYNC | SR |
-	| --:|:----:|:-- |
-	| 7  |  0   |  1 |
-	| 6  |  8   |  2 |
-	| 5  |  4   |  3 |
-	*/
-	Up = 0,
-	UpRight = 1,
-	Right = 2,
-	DownRight = 3,
-	Down = 4,
-	DownLeft = 5,
-	Left = 6,
-	UpLeft = 7,
-	Neutral = 8
-};
-
 Controller::Controller(ControllerType controllerType)
 	: controllerType(controllerType)
 {
@@ -138,18 +117,22 @@ Controller::Controller(ControllerType controllerType)
 		bluezDbus = std::make_unique<BluezDbus>("Joy-Con (R)");
 	}
 
+	//important! Tuesday, April 14, 2026, 22:22:29
+	l2capFDs.controlSocket = -1;
+	l2capFDs.interruptSocket = -1;
+
 	std::fstream read;
 	read.open(bluezDbus->getSavedPairedSwitchMacFilePath(), std::fstream::in);
 	if(read.fail())
 	{
-		std::println("{} no previously paired switch MAC found", printPrefix);
+		messageQueue.queueMessage(std::format("{} no previously paired switch MAC found", printPrefix));
 	} else
 	{
 		std::string getlineString;
 		std::getline(read, getlineString);
 		if(getlineString.empty())
 		{
-			std::println("{} {} seems to be empty?", printPrefix, bluezDbus->getSavedPairedSwitchMacFilePath());
+			messageQueue.queueMessage(std::format("{} {} seems to be empty?", printPrefix, bluezDbus->getSavedPairedSwitchMacFilePath()));
 		} else if
 		(
 			//yes I know this is gross. Tuesday, March 24, 2026, 19:13:48
@@ -174,10 +157,10 @@ Controller::Controller(ControllerType controllerType)
 		{
 			pairedSwitchMac = getlineString;
 			paired = true;
-			std::println("{} found previously pairedSwitchMac {}", printPrefix, pairedSwitchMac);
+			messageQueue.queueMessage(std::format("{} found previously pairedSwitchMac {}", printPrefix, pairedSwitchMac));
 		} else
 		{
-			std::println("{} invalid MAC address read: {}", printPrefix, getlineString);
+			messageQueue.queueMessage(std::format("{} invalid MAC address read: {}", printPrefix, getlineString));
 		}
 	}
 
@@ -195,6 +178,16 @@ Controller::~Controller()
 	communicationThread.join();
 	SDL3ControllerThread.join();
 	closeL2capFDsIfOpen();
+	if(controllerType == ControllerType::ProController)
+	{
+		messageQueue.queueMessage(std::format("{} ProController Destroyed!", printPrefix));
+	} else if(controllerType == ControllerType::LeftJoycon)
+	{
+		messageQueue.queueMessage(std::format("{} LeftJoycon Destroyed!", printPrefix));
+	} else
+	{
+		messageQueue.queueMessage(std::format("{} RightJoycon Destroyed!", printPrefix));
+	}
 }
 
 void Controller::communicationLoop()
@@ -247,25 +240,25 @@ void Controller::communicationLoop()
 
 			if(interruptSocketConnectionReadRet == 0 || controlSocketConnectionReadRet == 0)
 			{
-				std::println("{} EOF reached! closing l2cap sockets", printPrefix);
+				messageQueue.queueMessage(std::format("{} EOF reached! closing l2cap sockets", printPrefix));
 				closeL2capFDsIfOpen();
 				connected = false;
 
-				std::println("{} attempting reconnection...", printPrefix);
+				messageQueue.queueMessage(std::format("{} attempting reconnection...", printPrefix));
 				while(reconnectionAttempts < reconnectionAttemptsMax && threadsShouldRun)
 				{
-					++reconnectionAttempts;
-					std::println("{} reconnection attempt: {}", printPrefix, reconnectionAttempts);
+					messageQueue.queueMessage(std::format("{} reconnection attempt: {}", printPrefix, reconnectionAttempts));
 					if(connectToSwitch())
 					{
-						std::println("{} reconnection attempts successful!", printPrefix);
+						messageQueue.queueMessage(std::format("{} reconnection attempts successful!", printPrefix));
 						break;
 					}
-					std::this_thread::sleep_for(std::chrono::milliseconds(500));
+					std::this_thread::sleep_for(std::chrono::milliseconds(700));
+					++reconnectionAttempts;
 				}
 				if(reconnectionAttempts >= reconnectionAttemptsMax)
 				{
-					std::println("{} failed reconnection after {} attempts", printPrefix, reconnectionAttempts);
+					messageQueue.queueMessage(std::format("{} failed reconnection after {} attempts", printPrefix, reconnectionAttempts));
 					reconnectionAttempts = 0;
 					closeL2capFDsIfOpen();
 				}
@@ -289,7 +282,7 @@ void Controller::communicationLoop()
 						{
 							case Subcommand::GetOnlyControllerState:
 							{
-								std::println("Subcommand::GetOnlyControllerState");
+								messageQueue.queueMessage(std::format("Subcommand::GetOnlyControllerState"));
 								subcommandReplyBuf[0] = 0x80;
 								subcommandReplyBuf[1] = 0x00;
 								subcommandReplyBuf[2] = 0x03;
@@ -297,14 +290,14 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::BluetoothManualPairing:
 							{
-								std::println("Subcommand::BluetoothManualPairing");
+								messageQueue.queueMessage(std::format("Subcommand::BluetoothManualPairing"));
 								//char pairRequestType = interruptSocketReadBuf[2];
 								//char receivedSubcommand = interruptSocketReadBuf[11];
 								break;
 							}
 							case Subcommand::RequestDeviceInfo:
 							{
-								std::println("Subcommand::RequestDeviceInfo");
+								messageQueue.queueMessage(std::format("Subcommand::RequestDeviceInfo"));
 								HzCurrentCommunicationRate = Hz15InMicroseconds;
 								subcommandReplyBuf[0] = 0x82;
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
@@ -327,7 +320,7 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::SetInputReportMode:
 							{
-								std::println("Subcommand::SetInputReportMode");
+								messageQueue.queueMessage(std::format("Subcommand::SetInputReportMode"));
 								inputReportMode = (InputReportMode)interruptSocketReadBuf[12];
 								if(inputReportMode == InputReportMode::StandardFullMode)
 								{
@@ -350,7 +343,7 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::TriggerButtonsElapsedTime:
 							{
-								std::println("Subcommand::TriggerButtonsElapsedTime");
+								messageQueue.queueMessage(std::format("Subcommand::TriggerButtonsElapsedTime"));
 								subcommandReplyBuf[0] = 0x83; //ack
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
@@ -369,7 +362,7 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::SetShipmentLowPowerState:
 							{
-								std::println("Subcommand::SetShipmentLowPowerState");
+								messageQueue.queueMessage(std::format("Subcommand::SetShipmentLowPowerState"));
 								//"takes a moment to reply"
 								//sleep as hack maybe?
 								//Saturday, April 04, 2026, 21:09:39
@@ -382,15 +375,15 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::SpiFlashRead:
 							{
-								std::println("Subcommand::SpiFlashRead");
+								messageQueue.queueMessage(std::format("Subcommand::SpiFlashRead"));
 								uint32_t bigEndianSpiFlashReadMemoryAddress = 0;
 								bigEndianSpiFlashReadMemoryAddress |= interruptSocketReadBuf[12];
 								bigEndianSpiFlashReadMemoryAddress |= ((uint32_t)interruptSocketReadBuf[13] << 8);
 								bigEndianSpiFlashReadMemoryAddress |= ((uint32_t)interruptSocketReadBuf[14] << 16);
 								bigEndianSpiFlashReadMemoryAddress |= ((uint32_t)interruptSocketReadBuf[15] << 24);
 								unsigned char lengthOfSpiFlashRead = interruptSocketReadBuf[16]; //max value of 0x1D
-								std::println("bigEndianSpiFlashReadMemoryAddress: {}", bigEndianSpiFlashReadMemoryAddress);
-								std::println("lengthOfSpiFlashRead: {}", lengthOfSpiFlashRead);
+								messageQueue.queueMessage(std::format("bigEndianSpiFlashReadMemoryAddress: {}", bigEndianSpiFlashReadMemoryAddress));
+								messageQueue.queueMessage(std::format("lengthOfSpiFlashRead: {}", lengthOfSpiFlashRead));
 
 								subcommandReplyBuf[0] = 0x90; //ack
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
@@ -639,7 +632,7 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::Set_NFC_IR_MCU_Configuration:
 							{
-								std::println("Subcommand::Set_NFC_IR_MCU_Configuration");
+								messageQueue.queueMessage(std::format("Subcommand::Set_NFC_IR_MCU_Configuration"));
 								subcommandReplyBuf[0] = 0xA0; //ack
 								subcommandReplyBuf[1] = 0x20;
 
@@ -658,7 +651,7 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::Set_NFC_IR_MCU_State:
 							{
-								std::println("Subcommand::Set_NFC_IR_MCU_State");
+								messageQueue.queueMessage(std::format("Subcommand::Set_NFC_IR_MCU_State"));
 								break;
 							}
 							case Subcommand::SetUknownData:
@@ -687,8 +680,8 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::SetPlayerLights:
 							{
-								std::println("Subcommand::SetPlayerLights");
-								playerLight = (PlayerLight)interruptSocketReadBuf[12];
+								messageQueue.queueMessage(std::format("Subcommand::SetPlayerLights"));
+								playerLightBitField = interruptSocketReadBuf[12];
 								subcommandReplyBuf[0] = 0x80; //ack
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
@@ -697,7 +690,7 @@ void Controller::communicationLoop()
 							{
 								subcommandReplyBuf[0] = 0xB0;
 								subcommandReplyBuf[1] = 0x31;
-								subcommandReplyBuf[2] = (char)playerLight;
+								subcommandReplyBuf[2] = playerLightBitField;
 								break;
 							}
 							case Subcommand::SetHomeLight:
@@ -706,7 +699,7 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::EnableIMU:
 							{
-								std::println("Subcommand::EnableIMU");
+								messageQueue.queueMessage(std::format("Subcommand::EnableIMU"));
 								subcommandReplyBuf[0] = 0x80; //ack
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
@@ -725,7 +718,7 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::EnableVibration:
 							{
-								std::println("Subcommand::EnableVibration");
+								messageQueue.queueMessage(std::format("Subcommand::EnableVibration"));
 								subcommandReplyBuf[0] = 0x80; //ack
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
@@ -756,7 +749,7 @@ void Controller::communicationLoop()
 					break;
 					case OutputReport::RumbleOnly:
 					{
-						std::println("OutputReport::RumbleOnly");
+						messageQueue.queueMessage(std::format("OutputReport::RumbleOnly"));
 						//noop
 						//don't respond?
 						break;
@@ -936,58 +929,7 @@ void Controller::communicationLoop()
 					| (L << 6) | (R << 6)
 					| (ZL << 7) | (ZR << 7);
 
-				//stick hat data
-				/*
-							  negative y
-								   ^
-								   |
-				negative x <-- joystick --> positive x
-								   |
-								   v
-							  positive y
-				*/
-				//y=2x, y=(1/2)x, y=-2x, y=-(1/2)x
-				if(leftJoystickX == 0 && rightJoystickY == 0)
-				{
-					inputReportBuf[4] = (char)StickHatData::Neutral;
-				} else if(abs(leftJoystickY) >= 2 * abs(leftJoystickX))
-				{
-					if(leftJoystickY < 0)
-					{
-						inputReportBuf[4] = (char)StickHatData::Up;
-					} else
-					{
-						inputReportBuf[4] = (char)StickHatData::Down;
-					}
-				} else if
-				(
-					abs(leftJoystickY) < 2 * abs(leftJoystickX) &&
-					abs(leftJoystickY) > 0.5 * abs(leftJoystickX)
-				)
-				{
-					if(leftJoystickX > 0 && leftJoystickY > 0)
-					{
-						inputReportBuf[4] = (char)StickHatData::DownRight;
-					} else if(leftJoystickX < 0 && leftJoystickY > 0)
-					{
-						inputReportBuf[4] = (char)StickHatData::DownLeft;
-					} else if(leftJoystickX < 0 && leftJoystickY < 0)
-					{
-						inputReportBuf[4] = (char)StickHatData::UpLeft;
-					} else if(leftJoystickX > 0 && leftJoystickY < 0)
-					{
-						inputReportBuf[4] = (char)StickHatData::UpRight;
-					}
-				} else if(abs(leftJoystickY) <= 0.5 * abs(leftJoystickX))
-				{
-					if(leftJoystickX < 0)
-					{
-						inputReportBuf[4] = (char)StickHatData::Left;
-					} else
-					{
-						inputReportBuf[4] = (char)StickHatData::Right;
-					}
-				}
+				inputReportBuf[4] = (char)generateJoystickStickHatData();
 
 				//filler data idk, thats what the notes say
 				inputReportBuf[5] = 0x00;
@@ -1045,15 +987,15 @@ void Controller::SDL3ControllerLoop()
 
 	if(!SDL_Init(SDL_INIT_GAMEPAD))
 	{
-		std::println(stderr, "{} failed to initialize SDL", printPrefix);
+		messageQueue.queueMessage(std::format("{} failed to initialize SDL", printPrefix));
 		SDL_Quit();
 		return;
 	}
 
 	if(!SDL_HasGamepad())
 	{
-		std::println(stderr, "{} no controller connected", printPrefix);
-		std::println("{} waiting for controller to be plugged in...", printPrefix);
+		messageQueue.queueMessage(std::format("{} no controller connected", printPrefix));
+		messageQueue.queueMessage(std::format("{} waiting for controller to be plugged in...", printPrefix));
 	}
 	SDL_Gamepad* gamepad = NULL;
 	while(threadsShouldRun)
@@ -1072,17 +1014,17 @@ void Controller::SDL3ControllerLoop()
 					if(gamepadIDs[0] != 0)
 					{
 						gamepad = SDL_OpenGamepad(gamepadIDs[0]);
-						std::println("{} controller connected: {}", printPrefix, SDL_GetGamepadName(gamepad));
+						messageQueue.queueMessage(std::format("{} controller connected: {}", printPrefix, SDL_GetGamepadName(gamepad)));
 					} else
 					{
-						std::println(stderr, "{} failed to open controller", printPrefix);
+						messageQueue.queueMessage(std::format("{} failed to open controller", printPrefix));
 					}
 					SDL_free(gamepadIDs);
 					break;
 				}
 				case SDL_EVENT_GAMEPAD_REMOVED:
 				{
-					std::println("{} controller disconnected: {}", printPrefix, SDL_GetGamepadName(gamepad));
+					messageQueue.queueMessage(std::format("{} controller disconnected: {}", printPrefix, SDL_GetGamepadName(gamepad)));
 					SDL_CloseGamepad(gamepad);
 					break;
 				}
@@ -1265,10 +1207,10 @@ void Controller::SDL3ControllerLoop()
 							xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = !xboxButtonToggleShowPlusMinusOtherwiseHomeCapture;
 							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
 							{
-								std::println("plus, minus, toggled");
+								messageQueue.queueMessage(std::format("plus, minus, toggled"));
 							} else
 							{
-								std::println("home, capture, toggled");
+								messageQueue.queueMessage(std::format("home, capture, toggled"));
 							}
 							break;
 						}
@@ -1449,18 +1391,21 @@ void Controller::SDL3ControllerLoop()
 							std::chrono::duration<double> xboxButtonHeldDownDuration = xboxButtonHeldDownStop - xboxButtonHeldDownStart;
 							if(xboxButtonHeldDownDuration >= std::chrono::seconds(1))
 							{
-								std::println("PairButton pressed");
+								messageQueue.queueMessage(std::format("PairButton pressed"));
 								PairButton = true;
 								if(pairToSwitch())
 								{
 									const unsigned int sleepSecondsBeforeAutoPressR = 1;
-									std::println
+									messageQueue.queueMessage
 									(
-										"{} automatically pressing {} after {} second{}...",
-										printPrefix,
-										controllerType == ControllerType::ProController ? "R" : "SR",
-										sleepSecondsBeforeAutoPressR,
-										sleepSecondsBeforeAutoPressR > 1 ? "s" : ""
+										std::format
+										(
+											"{} automatically pressing {} after {} second{}...",
+											printPrefix,
+											controllerType == ControllerType::ProController ? "R" : "SR",
+											sleepSecondsBeforeAutoPressR,
+											sleepSecondsBeforeAutoPressR > 1 ? "s" : ""
+										)
 									);
 									std::this_thread::sleep_for(std::chrono::seconds(sleepSecondsBeforeAutoPressR));
 									if(controllerType == ControllerType::ProController)
@@ -1583,174 +1528,93 @@ void Controller::stopLoops()
 	threadsShouldRun = false;
 }
 
-bool Controller::connectToSwitch()
-{
-	HzCurrentCommunicationRate = Hz60InMicroseconds; //should be fine...?
-	connecting = true;
-
-	std::println("{} connecting...", printPrefix);
-	std::println("{} l2capTimeoutSeconds: {}", printPrefix, l2capTimeoutSeconds);
-	std::println("{} l2capTimeoutMicroseconds: {}", printPrefix, l2capTimeoutMicroseconds);
-	std::future<L2capFileDescriptors> futureL2CapFDs = std::async
-	(
-		connectL2capSockets,
-		l2capTimeoutSeconds,
-		l2capTimeoutMicroseconds,
-		pairedSwitchMac.c_str()
-	);
-	std::this_thread::sleep_for(std::chrono::milliseconds(200)); //idk. Weird race condition where l2cap sockets need to be open before discoverable and pairable, Tuesday, March 24, 2026, 00:10:29
-
-	//discoverable and pairable dbus calls reset class of device for some reason, as of Monday, March 23, 2026, 23:53:58
-	bluezDbus->setDiscoverable(true);
-	if(pairing)
-	{
-		bluezDbus->setPairable(true);
-	}
-
-	std::this_thread::sleep_for(std::chrono::milliseconds(200)); //hack. Wait, otherwise other dbus calls reset device class for some reason
-	if(bluezDbus->setBluetoothClassOfDeviceToGamepadJoystick())
-	{
-		std::println("{} bluetooth device class change to Gamepad/Joystick", printPrefix);
-	} else
-	{
-		std::println(stderr, "{} failed to bluetooth device class change to Gamepad/Joystick", printPrefix);
-	}
-
-	l2capFDs = futureL2CapFDs.get();
-	if
-	(
-		l2capFDs.controlSocket == -1 ||
-		l2capFDs.interruptSocket == -1
-	)
-	{
-		connecting = false;
-		std::println("{} timed-out while trying to connect to switch", printPrefix);
-		return false;
-	}
-	bluezDbus->setPairable(false);
-	bluezDbus->setDiscoverable(false);
-	connecting = false;
-	connected = true;
-
-	std::println("{} connected to switch", printPrefix);
-	return true;
-}
-
-bool Controller::pairToSwitch()
-{
-	reconnectionAttempts = 0;
-	HzCurrentCommunicationRate = Hz15InMicroseconds; //can only pair on "Change Grip/Order" menu, so this should be fine Friday, April 10, 2026, 13:40:24
-	inputReportMode = InputReportMode::Simple_HID_Mode;
-	PairButton = false;
-
-	bluezDbus->removeAllSavedDevices();
-	closeL2capFDsIfOpen();
-
-	std::fstream write;
-	write.open(bluezDbus->getSavedPairedSwitchMacFilePath(), std::fstream::out | std::fstream::trunc);
-	if(write.fail())
-	{
-		std::println(stderr, "{} failed to clean file {}", printPrefix, bluezDbus->getSavedPairedSwitchMacFilePath());
-	}
-	pairedSwitchMac = "";
-
-	connected = false;
-	connecting = false;
-	paired = false;
-	pairing = true;
-
-	std::println("{} pairing...", printPrefix);
-	std::println("{} l2capTimeoutSeconds: {}", printPrefix, l2capTimeoutSeconds);
-	std::println("{} l2capTimeoutMicroseconds: {}", printPrefix, l2capTimeoutMicroseconds);
-	std::future<L2capFileDescriptors> futureL2CapFDs = std::async
-	(
-		acceptL2capSockets,
-		l2capTimeoutSeconds,
-		l2capTimeoutMicroseconds
-	);
-	std::this_thread::sleep_for(std::chrono::milliseconds(200));
-
-	bluezDbus->setDiscoverable(true);
-	if(pairing)
-	{
-		bluezDbus->setPairable(true);
-	}
-
-	std::this_thread::sleep_for(std::chrono::milliseconds(200));
-	if(bluezDbus->setBluetoothClassOfDeviceToGamepadJoystick())
-	{
-		std::println("{} bluetooth device class change to Gamepad/Joystick", printPrefix);
-	} else
-	{
-		std::println(stderr, "{} failed to bluetooth device class change to Gamepad/Joystick", printPrefix);
-	}
-
-	l2capFDs = futureL2CapFDs.get();
-	if
-	(
-		l2capFDs.controlSocket == -1 ||
-		l2capFDs.interruptSocket == -1
-	)
-	{
-		pairing = false;
-		std::println("{} timed-out while trying to pair to switch", printPrefix);
-		return false;
-	} else
-	{
-		paired = true;
-		connected = true;
-		pairedSwitchMac = bluezDbus->getTrustAndSaveConnectedDeviceMac();
-		std::println("{} trusted device {}", printPrefix, pairedSwitchMac);
-	}
-	bluezDbus->setPairable(false);
-	bluezDbus->setDiscoverable(false);
-	pairing = false;
-
-	std::println("{} paired to switch", printPrefix);
-	return true;
-}
-
-bool Controller::isConnecting()
+bool Controller::isConnecting() const
 {
 	return connecting;
 }
 
-bool Controller::isConnected()
+bool Controller::isConnected() const
 {
 	return connected;
 }
 
-bool Controller::isPairing()
+bool Controller::isPairing() const
 {
 	return pairing;
 }
 
-bool Controller::isPaired()
+bool Controller::isPaired() const
 {
 	return paired;
 }
 
-Color Controller::getBodyColor()
+Color Controller::getBodyColor() const
 {
 	return bodyColor;
 }
 
-PlayerLight Controller::getPlayerLight()
+ControllerType Controller::getControllerType() const
 {
-	return playerLight;
+	return controllerType;
 }
 
-Color Controller::getButtonsColor()
+unsigned char Controller::getPlayerLightBitField() const
+{
+	return playerLightBitField;
+}
+
+ControllerButtonJoystickStates Controller::getControllerButtonsStates() const
+{
+	ControllerButtonJoystickStates controllerButtonAndJoystickStates;
+	//right
+	controllerButtonAndJoystickStates.Y = Y;
+	controllerButtonAndJoystickStates.X = X;
+	controllerButtonAndJoystickStates.B = B;
+	controllerButtonAndJoystickStates.A = A;
+	controllerButtonAndJoystickStates.RightSR = RightSR;
+	controllerButtonAndJoystickStates.RightSL = RightSL;
+	controllerButtonAndJoystickStates.R = R;
+	controllerButtonAndJoystickStates.ZR = ZR;
+
+	//shared
+	controllerButtonAndJoystickStates.Minus = Minus;
+	controllerButtonAndJoystickStates.Plus = Plus;
+	controllerButtonAndJoystickStates.RStick = RStick;
+	controllerButtonAndJoystickStates.LStick = LStick;
+	controllerButtonAndJoystickStates.Home = Home;
+	controllerButtonAndJoystickStates.Capture = Capture;
+	controllerButtonAndJoystickStates.ChargingGrip = ChargingGrip;
+
+	controllerButtonAndJoystickStates.PairButton = PairButton;
+
+	//left
+	controllerButtonAndJoystickStates.Down = Down;
+	controllerButtonAndJoystickStates.Up = Up;
+	controllerButtonAndJoystickStates.Right = Right;
+	controllerButtonAndJoystickStates.Left = Left;
+	controllerButtonAndJoystickStates.LeftSR = LeftSR;
+	controllerButtonAndJoystickStates.LeftSL = LeftSL;
+	controllerButtonAndJoystickStates.L = L;
+	controllerButtonAndJoystickStates.ZL = ZL;
+
+	//joysticks
+	controllerButtonAndJoystickStates.leftJoystickHatData = StickHatData::Neutral;
+	controllerButtonAndJoystickStates.rightJoystickHatData = StickHatData::Neutral;
+
+	return controllerButtonAndJoystickStates;
+}
+
+Color Controller::getButtonsColor() const
 {
 	return buttonsColor;
 }
 
-Color Controller::getLeftGripColor()
+Color Controller::getLeftGripColor() const
 {
 	return leftGripColor;
 }
 
-Color Controller::getRightGripColor()
+Color Controller::getRightGripColor() const
 {
 	return rightGripColor;
 }
@@ -1775,7 +1639,132 @@ void Controller::setRightGripColor(Color color)
 	rightGripColor = color;
 }
 
+bool Controller::connectToSwitch()
+{
+	HzCurrentCommunicationRate = Hz60InMicroseconds; //should be fine...?
+	connecting = true;
 
+	messageQueue.queueMessage(std::format("{} connecting...", printPrefix));
+	messageQueue.queueMessage(std::format("{} l2capTimeoutSeconds: {}", printPrefix, l2capTimeoutSeconds));
+	messageQueue.queueMessage(std::format("{} l2capTimeoutMicroseconds: {}", printPrefix, l2capTimeoutMicroseconds));
+	std::future<L2capFileDescriptors> futureL2CapFDs = std::async
+	(
+		connectL2capSockets,
+		l2capTimeoutSeconds,
+		l2capTimeoutMicroseconds,
+		pairedSwitchMac.c_str()
+	);
+	std::this_thread::sleep_for(std::chrono::milliseconds(200)); //idk. Weird race condition where l2cap sockets need to be open before discoverable and pairable, Tuesday, March 24, 2026, 00:10:29
+
+	//discoverable and pairable dbus calls reset class of device for some reason, as of Monday, March 23, 2026, 23:53:58
+	bluezDbus->setDiscoverable(true);
+	if(pairing)
+	{
+		bluezDbus->setPairable(true);
+	}
+
+	std::this_thread::sleep_for(std::chrono::milliseconds(200)); //hack. Wait, otherwise other dbus calls reset device class for some reason
+	if(bluezDbus->setBluetoothClassOfDeviceToGamepadJoystick())
+	{
+		messageQueue.queueMessage(std::format("{} bluetooth device class change to Gamepad/Joystick", printPrefix));
+	} else
+	{
+		messageQueue.queueMessage(std::format("{} failed to bluetooth device class change to Gamepad/Joystick", printPrefix));
+	}
+
+	l2capFDs = futureL2CapFDs.get();
+	if
+	(
+		l2capFDs.controlSocket == -1 ||
+		l2capFDs.interruptSocket == -1
+	)
+	{
+		connecting = false;
+		messageQueue.queueMessage(std::format("{} timed-out while trying to connect to switch", printPrefix));
+		return false;
+	}
+	bluezDbus->setPairable(false);
+	bluezDbus->setDiscoverable(false);
+	connecting = false;
+	connected = true;
+
+	messageQueue.queueMessage(std::format("{} connected to switch", printPrefix));
+	return true;
+}
+
+bool Controller::pairToSwitch()
+{
+	reconnectionAttempts = 0;
+	HzCurrentCommunicationRate = Hz15InMicroseconds; //can only pair on "Change Grip/Order" menu, so this should be fine Friday, April 10, 2026, 13:40:24
+	inputReportMode = InputReportMode::Simple_HID_Mode;
+	PairButton = false;
+
+	bluezDbus->removeAllSavedDevices();
+	closeL2capFDsIfOpen();
+
+	std::fstream write;
+	write.open(bluezDbus->getSavedPairedSwitchMacFilePath(), std::fstream::out | std::fstream::trunc);
+	if(write.fail())
+	{
+		messageQueue.queueMessage(std::format("{} failed to clean file {}", printPrefix, bluezDbus->getSavedPairedSwitchMacFilePath()));
+	}
+	pairedSwitchMac = "";
+
+	connected = false;
+	connecting = false;
+	paired = false;
+	pairing = true;
+
+	messageQueue.queueMessage(std::format("{} pairing...", printPrefix));
+	messageQueue.queueMessage(std::format("{} l2capTimeoutSeconds: {}", printPrefix, l2capTimeoutSeconds));
+	messageQueue.queueMessage(std::format("{} l2capTimeoutMicroseconds: {}", printPrefix, l2capTimeoutMicroseconds));
+	std::future<L2capFileDescriptors> futureL2CapFDs = std::async
+	(
+		acceptL2capSockets,
+		l2capTimeoutSeconds,
+		l2capTimeoutMicroseconds
+	);
+	std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+	bluezDbus->setDiscoverable(true);
+	if(pairing)
+	{
+		bluezDbus->setPairable(true);
+	}
+
+	std::this_thread::sleep_for(std::chrono::milliseconds(200));
+	if(bluezDbus->setBluetoothClassOfDeviceToGamepadJoystick())
+	{
+		messageQueue.queueMessage(std::format("{} bluetooth device class change to Gamepad/Joystick", printPrefix));
+	} else
+	{
+		messageQueue.queueMessage(std::format("{} failed to bluetooth device class change to Gamepad/Joystick", printPrefix));
+	}
+
+	l2capFDs = futureL2CapFDs.get();
+	if
+	(
+		l2capFDs.controlSocket == -1 ||
+		l2capFDs.interruptSocket == -1
+	)
+	{
+		pairing = false;
+		messageQueue.queueMessage(std::format("{} timed-out while trying to pair to switch", printPrefix));
+		return false;
+	} else
+	{
+		pairedSwitchMac = bluezDbus->getTrustAndSaveConnectedDeviceMac();
+		messageQueue.queueMessage(std::format("{} trusted device {}", printPrefix, pairedSwitchMac));
+	}
+	bluezDbus->setPairable(false);
+	bluezDbus->setDiscoverable(false);
+	pairing = false;
+	paired = true;
+	connected = true;
+
+	messageQueue.queueMessage(std::format("{} paired to switch", printPrefix));
+	return true;
+}
 
 bool Controller::buttonsUpdated()
 {
@@ -1924,6 +1913,68 @@ char Controller::getRandomVibratorNibble()
 			return 0xC0;
 	}
 	return 0x90;
+}
+
+StickHatData Controller::generateJoystickStickHatData(bool leftJoystick)
+{
+	int targetJoystickX = leftJoystick ? leftJoystickX : rightJoystickX;
+	int targetJoystickY = leftJoystick ? leftJoystickY : rightJoystickY;
+
+	//stick hat data
+	/*
+				  negative y
+					   ^
+					   |
+	negative x <-- joystick --> positive x
+					   |
+					   v
+				  positive y
+	*/
+	//y=2x, y=(1/2)x, y=-2x, y=-(1/2)x
+	if(targetJoystickX == 0 && targetJoystickY == 0)
+	{
+		return StickHatData::Neutral;
+	} else if(abs(targetJoystickY) >= 2 * abs(targetJoystickX))
+	{
+		if(targetJoystickY < 0)
+		{
+			return StickHatData::Up;
+		} else
+		{
+			return StickHatData::Down;
+		}
+	} else if
+	(
+		abs(targetJoystickY) < 2 * abs(targetJoystickX) &&
+		abs(targetJoystickY) > 0.5 * abs(targetJoystickX)
+	)
+	{
+		if(targetJoystickX > 0 && targetJoystickY > 0)
+		{
+			return StickHatData::DownRight;
+		} else if(targetJoystickX < 0 && targetJoystickY > 0)
+		{
+			return StickHatData::DownLeft;
+		} else if(targetJoystickX < 0 && targetJoystickY < 0)
+		{
+			return StickHatData::UpLeft;
+		} else if(targetJoystickX > 0 && targetJoystickY < 0)
+		{
+			return StickHatData::UpRight;
+		}
+	} else if(abs(targetJoystickY) <= 0.5 * abs(targetJoystickX))
+	{
+		if(targetJoystickX < 0)
+		{
+			return StickHatData::Left;
+		} else
+		{
+			return StickHatData::Right;
+		}
+	}
+
+	//should be unreachable but whatever
+	return StickHatData::Neutral;
 }
 
 void Controller::closeL2capFDsIfOpen()
