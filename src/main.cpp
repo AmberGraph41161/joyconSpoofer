@@ -149,6 +149,23 @@ int printControllerAsciiArt(const Controller& controller, WINDOW* window, unsign
 			{5, 13}, {5, 17}, {5, 28}, {5, 29}, {5, 30}, {5, 31}, {5, 32},
 			{6, 15}, {6, 28}, {6, 29}, {6, 30}, {6, 31}, {6, 32}
 		};
+		controllerLeftGripAsciiCoords =
+		{
+			{3, 6}, {4, 5}, {5, 4}, {6, 3},
+			{7, 2}, {7, 10},
+			{8, 1}, {8, 9},
+			{9, 0}, {9, 8},
+			{10, 0}, {10, 1}, {10, 2}, {10, 3}, {10, 4}, {10, 5}, {10, 6}, {10, 7}
+		};
+		controllerRightGripAsciiCoords =
+		{
+			{3, 38}, {4, 39}, {5, 40}, {6, 41},
+			{7, 34}, {7, 42},
+			{8, 35}, {8, 43},
+			{9, 36}, {9, 44},
+			{10, 37}, {10, 38}, {10, 39}, {10, 40}, {10, 41}, {10, 42}, {10, 43}, {10, 44}
+		};
+
 		controllerPlayerLightsAsciiCoords = {8, 19};
 		controllerAsciiArt = std::array<std::wstring, 11>
 		{
@@ -269,6 +286,16 @@ int printControllerAsciiArt(const Controller& controller, WINDOW* window, unsign
 		mvwchgat(window, startY + controllerButtonAsciiCoords.at(x).first, startX + controllerButtonAsciiCoords.at(x).second, 1, A_COLOR, buttonsColorPairId, NULL);
 	}
 
+	for(size_t x = 0; x < controllerLeftGripAsciiCoords.size(); ++x)
+	{
+		mvwchgat(window, startY + controllerLeftGripAsciiCoords.at(x).first, startX + controllerLeftGripAsciiCoords.at(x).second, 1, A_COLOR, leftGripColorPairId, NULL);
+	}
+
+	for(size_t x = 0; x < controllerRightGripAsciiCoords.size(); ++x)
+	{
+		mvwchgat(window, startY + controllerRightGripAsciiCoords.at(x).first, startX + controllerRightGripAsciiCoords.at(x).second, 1, A_COLOR, rightGripColorPairId, NULL);
+	}
+
 	mvwchgat(window, startY + controllerPlayerLightsAsciiCoords.first, startX + controllerPlayerLightsAsciiCoords.second, 7, A_COLOR, playerLightColorPairId, NULL);
 
 	return 11; //lines printed. fix magic number later. Tuesday, April 14, 2026, 21:44:00
@@ -379,14 +406,14 @@ int main()
 			if(input == 'y' && quitButtonPressed)
 			{
 				shouldRun = false;
-			}
-			if(input == 'q')
+			} else if(input == 'q')
 			{
 				quitButtonPressed = true;
 			} else
 			{
 				quitButtonPressed = false;
 			}
+
 			if(input == 'R')
 			{
 				controllerPtr.reset();
