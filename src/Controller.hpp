@@ -95,6 +95,9 @@ struct ControllerButtonJoystickStates
 	//joysticks
 	StickHatData leftJoystickHatData = StickHatData::Neutral;
 	StickHatData rightJoystickHatData = StickHatData::Neutral;
+
+	//xbox toggle
+	bool xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = true;
 };
 
 class Controller
@@ -111,7 +114,7 @@ public:
 
 	ControllerType getControllerType() const;
 	unsigned char getPlayerLightBitField() const;
-	ControllerButtonJoystickStates getControllerButtonsStates() const;
+	ControllerButtonJoystickStates getControllerButtonJoystickStates() const;
 
 	bool buttonsUpdated() const;
 	bool sticksUpdated() const;

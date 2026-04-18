@@ -124,7 +124,7 @@ std::array<std::wstring, 3> generateJoystickHatAsciiArt(StickHatData stickHatDat
 int printControllerAsciiArt(const Controller& controller, WINDOW* window, unsigned int startY, unsigned int startX)
 {
 	ControllerType controllerType = controller.getControllerType();
-	ControllerButtonJoystickStates bs = controller.getControllerButtonsStates();
+	ControllerButtonJoystickStates bs = controller.getControllerButtonJoystickStates();
 
 	const std::array<std::wstring, 3> leftJoystickHatAsciiArt = generateJoystickHatAsciiArt(bs.leftJoystickHatData, bs.LStick);
 	const std::array<std::wstring, 3> rightJoystickHatAsciiArt = generateJoystickHatAsciiArt(bs.rightJoystickHatData, bs.RStick);
@@ -345,10 +345,12 @@ int main()
 	scrollok(messagesWindow, true);
 
 	int input = ' ';
-	bool forcePrintNextFrame = true;
 	int getchTimeoutMilliseconds = 15;
 	timeout(getchTimeoutMilliseconds);
-	while(input != 'q')
+	bool forcePrintNextFrame = true;
+	bool quitButtonPressed = false;
+	bool shouldRun = true;
+	while(shouldRun)
 	{
 		input = getch();
 
@@ -374,13 +376,30 @@ int main()
 				mvwin(messagesWindow, messagesWindowY, messagesWindowX);
 			}
 
+			if(input == 'y' && quitButtonPressed)
+			{
+				shouldRun = false;
+			}
+			if(input == 'q')
+			{
+				quitButtonPressed = true;
+			} else
+			{
+				quitButtonPressed = false;
+			}
 			if(input == 'R')
 			{
 				controllerPtr.reset();
 				clear();
 			}
 
-			mvwprintw(stdscr, printYCoord, 0, "press 'q' to quit at anytime");
+			if(quitButtonPressed)
+			{
+				mvwprintw(stdscr, printYCoord, 0, "are you sure you want to quit? press 'y' to confirm quit");
+			} else
+			{
+				mvwprintw(stdscr, printYCoord, 0, "press 'q' to quit                                       ");
+			}
 			mvwprintw(stdscr, ++printYCoord, 0, "press 'R' to swap controllerType");
 
 			if(controllerPtr == nullptr)
@@ -420,15 +439,16 @@ int main()
 					mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: ProController");
 				} else if(controllerType == ControllerType::LeftJoycon)
 				{
-					mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: LeftJoycon");
+					mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: LeftJoycon   ");
 				} else
 				{
-					mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: RightJoycon");
+					mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: RightJoycon  ");
 				}
-				mvwprintw(stdscr, ++printYCoord, 0, "isConnecting: %s", controllerPtr->isConnecting() ? "true" : "false");
-				mvwprintw(stdscr, ++printYCoord, 0, "isConnected: %s", controllerPtr->isConnected() ? "true" : "false");
-				mvwprintw(stdscr, ++printYCoord, 0, "isPairing: %s", controllerPtr->isPairing() ? "true" : "false");
-				mvwprintw(stdscr, ++printYCoord, 0, "isPaired: %s", controllerPtr->isPaired() ? "true" : "false");
+				mvwprintw(stdscr, ++printYCoord, 0, "toggled buttons: %s", controllerPtr->getControllerButtonJoystickStates().xboxButtonToggleShowPlusMinusOtherwiseHomeCapture ? "plus minus  " : "home capture");
+				mvwprintw(stdscr, ++printYCoord, 0, "isConnecting: %s", controllerPtr->isConnecting() ? "true " : "false");
+				mvwprintw(stdscr, ++printYCoord, 0, "isConnected: %s", controllerPtr->isConnected() ? "true " : "false");
+				mvwprintw(stdscr, ++printYCoord, 0, "isPairing: %s", controllerPtr->isPairing() ? "true " : "false");
+				mvwprintw(stdscr, ++printYCoord, 0, "isPaired: %s", controllerPtr->isPaired() ? "true " : "false");
 			}
 			refresh();
 		}

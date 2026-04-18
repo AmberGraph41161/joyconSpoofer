@@ -203,6 +203,14 @@ void Controller::communicationLoop()
 		std::chrono::time_point<std::chrono::high_resolution_clock> overflowClockStart = std::chrono::high_resolution_clock::now();
 		std::chrono::time_point<std::chrono::high_resolution_clock> shouldSendMessageAtTimePoint = overflowClockStart + HzCurrentCommunicationRate.load();
 
+		if(PairButton)
+		{
+			pairToSwitch();
+		} else if(A && !connected && !connecting && paired && !pairing)
+		{
+			connectToSwitch();
+		}
+
 		if(!connected)
 		{
 			std::this_thread::sleep_for(Hz15InMicroseconds);
@@ -1047,11 +1055,6 @@ void Controller::SDL3ControllerLoop()
 							{
 								X = true;
 							}
-
-							if(paired && !connected)
-							{
-								connectToSwitch();
-							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_SOUTH:
@@ -1207,10 +1210,10 @@ void Controller::SDL3ControllerLoop()
 							xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = !xboxButtonToggleShowPlusMinusOtherwiseHomeCapture;
 							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
 							{
-								messageQueue.queueMessage(std::format("plus, minus, toggled"));
+								messageQueue.queueMessage(std::format("plus, minus, toggled on"));
 							} else
 							{
-								messageQueue.queueMessage(std::format("home, capture, toggled"));
+								messageQueue.queueMessage(std::format("home, capture, toggled on"));
 							}
 							break;
 						}
@@ -1404,32 +1407,6 @@ void Controller::SDL3ControllerLoop()
 							{
 								messageQueue.queueMessage(std::format("PairButton pressed"));
 								PairButton = true;
-								if(pairToSwitch())
-								{
-									const unsigned int sleepSecondsBeforeAutoPressR = 1;
-									messageQueue.queueMessage
-									(
-										std::format
-										(
-											"{} automatically pressing {} after {} second{}...",
-											printPrefix,
-											controllerType == ControllerType::ProController ? "R" : "SR",
-											sleepSecondsBeforeAutoPressR,
-											sleepSecondsBeforeAutoPressR > 1 ? "s" : ""
-										)
-									);
-									std::this_thread::sleep_for(std::chrono::seconds(sleepSecondsBeforeAutoPressR));
-									if(controllerType == ControllerType::ProController)
-									{
-										R = true;
-									} else if(controllerType == ControllerType::LeftJoycon)
-									{
-										LeftSR = true;
-									} else
-									{
-										RightSR = true;
-									}
-								}
 							}
 							break;
 						}
@@ -1569,7 +1546,7 @@ unsigned char Controller::getPlayerLightBitField() const
 	return playerLightBitField;
 }
 
-ControllerButtonJoystickStates Controller::getControllerButtonsStates() const
+ControllerButtonJoystickStates Controller::getControllerButtonJoystickStates() const
 {
 	ControllerButtonJoystickStates controllerButtonAndJoystickStates;
 	//right
@@ -1607,6 +1584,9 @@ ControllerButtonJoystickStates Controller::getControllerButtonsStates() const
 	controllerButtonAndJoystickStates.leftJoystickHatData = generateJoystickStickHatData();
 	controllerButtonAndJoystickStates.rightJoystickHatData = generateJoystickStickHatData(false);
 
+	//xbox toggle
+	controllerButtonAndJoystickStates.xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = xboxButtonToggleShowPlusMinusOtherwiseHomeCapture;
+
 	return controllerButtonAndJoystickStates;
 }
 
@@ -1640,6 +1620,9 @@ bool Controller::buttonsUpdated() const
 	static bool prevState_L = false;
 	static bool prevState_ZL = false;
 
+	//xbox toggle
+	static bool prevState_xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = true;
+
 	if
 	(
 		//right
@@ -1669,7 +1652,10 @@ bool Controller::buttonsUpdated() const
 		prevState_LeftSR != LeftSR ||
 		prevState_LeftSL != LeftSL ||
 		prevState_L != L ||
-		prevState_ZL != ZL
+		prevState_ZL != ZL ||
+
+		//xbox toggle
+		prevState_xboxButtonToggleShowPlusMinusOtherwiseHomeCapture != xboxButtonToggleShowPlusMinusOtherwiseHomeCapture
 	)
 	{
 		//right
@@ -1701,9 +1687,11 @@ bool Controller::buttonsUpdated() const
 		prevState_L = L;
 		prevState_ZL = ZL;
 
+		//xbox toggle
+		prevState_xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = xboxButtonToggleShowPlusMinusOtherwiseHomeCapture;
+
 		return true;
 	}
-
 	return false;
 }
 
@@ -1716,13 +1704,12 @@ bool Controller::sticksUpdated() const
 
 	if
 	(
-		prevLeftJoystickX == leftJoystickX ||
-		prevLeftJoystickY == leftJoystickY ||
-		prevRightJoystickX == rightJoystickX ||
-		prevRightJoystickY == rightJoystickY
+		prevLeftJoystickX != leftJoystickX ||
+		prevLeftJoystickY != leftJoystickY ||
+		prevRightJoystickX != rightJoystickX ||
+		prevRightJoystickY != rightJoystickY
 	)
 	{
-
 		prevLeftJoystickX = leftJoystickX;
 		prevLeftJoystickY = leftJoystickY;
 		prevRightJoystickX = rightJoystickX;
