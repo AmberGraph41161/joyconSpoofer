@@ -52,8 +52,16 @@ enum class StickHatData
 
 struct Color
 {
+	Color() = default;
 	Color(unsigned char r, unsigned char g, unsigned char b) : r(r), g(g), b(b) {};
-	Color();
+	bool operator==(const Color& rhs) const
+	{
+		if(rhs.r == r && rhs.g == g && rhs.b == b)
+		{
+			return true;
+		}
+		return false;
+	}
 	unsigned char r = 0;
 	unsigned char g = 0;
 	unsigned char b = 0;

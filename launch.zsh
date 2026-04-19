@@ -1,5 +1,17 @@
 #!/bin/zsh
 
+if [ $# -gt 0 ]; then
+	echo "[$0] launching in test mode"
+	echo "[$0] will not disable bluetooth or do anything sudo related"
+	echo "[$0] sleep 1 second so you can read this lol"
+	sleep 1
+	echo "[$0] running joyconSpoofer"
+	./build/joyconSpoofer "$@"
+	echo "[$0] nothing to clean up"
+	echo "[$0] done!"
+	exit
+fi
+
 randomHex()
 {
 	chars='A
@@ -68,7 +80,7 @@ for i in {1..$sleepThisManySecondsToLetThingsCatchUp}; do
 done
 
 echo "[$0] running joyconSpoofer"
-sudo ./build/joyconSpoofer
+sudo ./build/joyconSpoofer "$@"
 
 echo "[$0] killing bluetooth with no plugins instance"
 sudo killall bluetoothd

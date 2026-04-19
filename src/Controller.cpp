@@ -206,9 +206,17 @@ void Controller::communicationLoop()
 		if(PairButton)
 		{
 			pairToSwitch();
-		} else if(A && !connected && !connecting && paired && !pairing)
+		} else if(!connected && !connecting && paired && !pairing)
 		{
-			connectToSwitch();
+			if
+			(
+				(controllerType == ControllerType::ProController && A) ||
+				(controllerType == ControllerType::LeftJoycon && Down) ||
+				(controllerType == ControllerType::RightJoycon && X)
+			)
+			{
+				connectToSwitch();
+			}
 		}
 
 		if(!connected)

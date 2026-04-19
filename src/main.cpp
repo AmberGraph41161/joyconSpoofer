@@ -15,15 +15,40 @@
 #include "Controller.hpp"
 
 #define bodyColorId 21
-#define buttonsColorId 22
-#define leftGripColorId 23
-#define rightGripColorId 24
-#define playerLightColorId 25
+#define bodyColorRId 22
+#define bodyColorGId 23
+#define bodyColorBId 24
+#define buttonsColorId 25
+#define buttonsColorRId 26
+#define buttonsColorGId 27
+#define buttonsColorBId 28
+#define leftGripColorId 29
+#define leftGripColorRId 30
+#define leftGripColorGId 31
+#define leftGripColorBId 32
+#define rightGripColorId 33
+#define rightGripColorRId 34
+#define rightGripColorGId 35
+#define rightGripColorBId 36
+#define playerLightColorId 37
+
 #define bodyColorPairId 1
-#define buttonsColorPairId 2
-#define leftGripColorPairId 3
-#define rightGripColorPairId 4
-#define playerLightColorPairId 5
+#define bodyColorPairRId 2
+#define bodyColorPairGId 3
+#define bodyColorPairBId 4
+#define buttonsColorPairId 5
+#define buttonsColorPairRId 6
+#define buttonsColorPairGId 7
+#define buttonsColorPairBId 8
+#define leftGripColorPairId 9
+#define leftGripColorPairRId 10
+#define leftGripColorPairGId 11
+#define leftGripColorPairBId 12
+#define rightGripColorPairId 13
+#define rightGripColorPairRId 14
+#define rightGripColorPairGId 15
+#define rightGripColorPairBId 16
+#define playerLightColorPairId 17
 
 #define controllerAsciiArtHeight 11
 
@@ -320,26 +345,131 @@ void initColors(Color bodyColor, Color buttonsColor, Color leftGripColor, Color 
 	unsigned int rightGripColorB = ((double)rightGripColor.b / 255) * 1000;
 
 	init_color(bodyColorId, bodyColorR, bodyColorG, bodyColorB);
+	init_color(bodyColorRId, bodyColorR, 0, 0);
+	init_color(bodyColorGId, 0, bodyColorG, 0);
+	init_color(bodyColorBId, 0, 0, bodyColorB);
 	init_color(buttonsColorId, buttonsColorR, buttonsColorG, buttonsColorB);
+	init_color(buttonsColorRId, buttonsColorR, 0, 0);
+	init_color(buttonsColorGId, 0, buttonsColorG, 0);
+	init_color(buttonsColorBId, 0, 0, buttonsColorB);
 	init_color(leftGripColorId, leftGripColorR, leftGripColorG, leftGripColorB);
+	init_color(leftGripColorRId, leftGripColorR, 0, 0);
+	init_color(leftGripColorGId, 0, leftGripColorG, 0);
+	init_color(leftGripColorBId, 0, 0, leftGripColorB);
 	init_color(rightGripColorId, rightGripColorR, rightGripColorG, rightGripColorB);
+	init_color(rightGripColorRId, rightGripColorR, 0, 0);
+	init_color(rightGripColorGId, 0, rightGripColorG, 0);
+	init_color(rightGripColorBId, 0, 0, rightGripColorB);
 	init_color(playerLightColorId, 0, 1000, 0);
 	init_pair(bodyColorPairId, bodyColorId, backgroundColor);
+	init_pair(bodyColorPairRId, bodyColorRId, backgroundColor);
+	init_pair(bodyColorPairGId, bodyColorGId, backgroundColor);
+	init_pair(bodyColorPairBId, bodyColorBId, backgroundColor);
 	init_pair(buttonsColorPairId, buttonsColorId, backgroundColor);
+	init_pair(buttonsColorPairRId, buttonsColorRId, backgroundColor);
+	init_pair(buttonsColorPairGId, buttonsColorGId, backgroundColor);
+	init_pair(buttonsColorPairBId, buttonsColorBId, backgroundColor);
 	init_pair(leftGripColorPairId, leftGripColorId, backgroundColor);
 	init_pair(rightGripColorPairId, rightGripColorId, backgroundColor);
+	init_pair(rightGripColorPairRId, rightGripColorRId, backgroundColor);
+	init_pair(rightGripColorPairGId, rightGripColorGId, backgroundColor);
+	init_pair(rightGripColorPairBId, rightGripColorBId, backgroundColor);
 	init_pair(playerLightColorPairId, playerLightColorId, backgroundColor);
 }
 
-int main()
+std::pair<unsigned int, unsigned int> printColorSliderAscii
+(
+	std::string title,
+	WINDOW* window,
+	unsigned int startY,
+	unsigned int startX,
+	unsigned int colorPairId,
+	unsigned int colorPairRId,
+	unsigned int colorPairGId,
+	unsigned int colorPairBId,
+	bool RUpSelected,
+	bool RDownSelected,
+	bool GUpSelected,
+	bool GDownSelected,
+	bool BUpSelected,
+	bool BDownSelected,
+	bool RSelected,
+	bool GSelected,
+	bool BSelected,
+	Color color
+)
+{
+	attron(A_BOLD);
+	mvwprintw(stdscr, startY, startX, "%s", title.c_str());
+	attroff(A_BOLD);
+	attron(COLOR_PAIR(colorPairId));
+	mvwprintw(stdscr, ++startY, startX, "█████████████████");
+	attroff(COLOR_PAIR(colorPairId));
+	attron(COLOR_PAIR(colorPairRId));
+	mvwprintw(stdscr, ++startY, startX, "█████");
+	attroff(COLOR_PAIR(colorPairRId));
+	attron(COLOR_PAIR(colorPairGId));
+	mvwprintw(stdscr, startY, startX += 6, "█████");
+	attroff(COLOR_PAIR(colorPairGId));
+	attron(COLOR_PAIR(colorPairBId));
+	mvwprintw(stdscr, startY, startX += 6, "█████");
+	attroff(COLOR_PAIR(colorPairBId));
+	startX -= 12;
+	if(RUpSelected){ attron(A_REVERSE); }
+	mvwprintw(stdscr, ++startY, startX, "  ⌃  ");
+	if(RUpSelected){ attroff(A_REVERSE); }
+	mvwprintw(stdscr, ++startY, startX, "  R  ");
+	if(RSelected){ attron(A_REVERSE); }
+	mvwprintw(stdscr, ++startY, startX, "(%03d)", color.r);
+	if(RSelected){ attroff(A_REVERSE); }
+	if(RDownSelected){ attron(A_REVERSE); }
+	mvwprintw(stdscr, ++startY, startX, "  ⌄  ");
+	if(RDownSelected){ attroff(A_REVERSE); }
+	startY -= 4;
+	if(GUpSelected){ attron(A_REVERSE); }
+	mvwprintw(stdscr, ++startY, startX + 6, "  ⌃  ");
+	if(GUpSelected){ attroff(A_REVERSE); }
+	mvwprintw(stdscr, ++startY, startX + 6, "  G  ");
+	if(GSelected){ attron(A_REVERSE); }
+	mvwprintw(stdscr, ++startY, startX + 6, "(%03d)", color.g);
+	if(GSelected){ attroff(A_REVERSE); }
+	if(GDownSelected){ attron(A_REVERSE); }
+	mvwprintw(stdscr, ++startY, startX + 6, "  ⌄  ");
+	if(GDownSelected){ attroff(A_REVERSE); }
+	startY -= 4;
+	if(BUpSelected){ attron(A_REVERSE); }
+	mvwprintw(stdscr, ++startY, startX + 12, "  ⌃  ");
+	if(BUpSelected){ attroff(A_REVERSE); }
+	mvwprintw(stdscr, ++startY, startX + 12, "  B  ");
+	if(BSelected){ attron(A_REVERSE); }
+	mvwprintw(stdscr, ++startY, startX + 12, "(%03d)", color.b);
+	if(BSelected){ attroff(A_REVERSE); }
+	if(BDownSelected){ attron(A_REVERSE); }
+	mvwprintw(stdscr, ++startY, startX + 12, "  ⌄  ");
+	if(BDownSelected){ attroff(A_REVERSE); }
+
+	//lines printed. fix magic number later. bad habit. Saturday, April 18, 2026, 19:45:22
+	//form (y, x) pair
+	return std::pair<unsigned int, unsigned int>{6, 17};
+}
+
+int main(int argc, char** argv)
 {
 	const std::string printPrefix = "[joyconspoofer]";
-	if(geteuid() != 0)
+	if(geteuid() != 0 && argc == 1)
 	{
 		std::println(stderr, "{} must be run as root!", printPrefix);
 		exit(EXIT_FAILURE);
 	}
 
+	//testing mode, just don't do anything bluetooth or sudo related idk
+	bool testingMode = false;
+	if(argc != 1)
+	{
+		testingMode = true;
+	}
+
+	//unicode support
 	std::setlocale(LC_ALL, "");
 
 	initscr();
@@ -359,6 +489,24 @@ int main()
 
 	MessageQueue& messageQueue = MessageQueue::getInstance();
 	std::unique_ptr<Controller> controllerPtr;
+	Color bodyColor;
+	Color buttonsColor;
+	Color leftGripColor;
+	Color rightGripColor;
+	Color prevBodyColor;
+	Color prevButtonsColor;
+	Color prevLeftGripColor;
+	Color prevRightGripColor;
+	initColors
+	(
+		//need to call at least once before trying to change/print color defs,
+		//otherwise ncurses doesn't like for some reason,
+		//and won't change color defs sometimes
+		bodyColor,
+		buttonsColor,
+		leftGripColor,
+		rightGripColor
+	);
 
 	int screenHeight;
 	int screenWidth;
@@ -375,7 +523,11 @@ int main()
 	int getchTimeoutMilliseconds = 15;
 	timeout(getchTimeoutMilliseconds);
 	bool forcePrintNextFrame = true;
+	bool forceClearNextFrame = false;
 	bool quitButtonPressed = false;
+	bool colorChangeMenu = false;
+	bool pendingSaveChanges = false;
+	bool changesSaved = true;
 	bool shouldRun = true;
 	while(shouldRun)
 	{
@@ -389,9 +541,18 @@ int main()
 
 		if(input != ERR || forcePrintNextFrame || controllerButtonsOrSticksUpdated)
 		{
-			forcePrintNextFrame = false;
+			if(forcePrintNextFrame)
+			{
+				forcePrintNextFrame = false;
+			}
+			if(forceClearNextFrame)
+			{
+				forceClearNextFrame = false;
+				clear();
+			}
 
 			int printYCoord = 0;
+			int printXCoord = 0;
 			if(input == KEY_RESIZE)
 			{
 				getmaxyx(stdscr, screenHeight, screenWidth);
@@ -401,81 +562,493 @@ int main()
 				messagesWindowX = screenWidth / 2;
 				wresize(messagesWindow, messagesWindowHeight, messagesWindowWidth);
 				mvwin(messagesWindow, messagesWindowY, messagesWindowX);
-			}
-
-			if(input == 'y' && quitButtonPressed)
-			{
-				shouldRun = false;
-			} else if(input == 'q')
-			{
-				quitButtonPressed = true;
-			} else
-			{
-				quitButtonPressed = false;
-			}
-
-			if(input == 'R')
-			{
-				controllerPtr.reset();
 				clear();
 			}
 
-			if(quitButtonPressed)
+			if(colorChangeMenu)
 			{
-				mvwprintw(stdscr, printYCoord, 0, "are you sure you want to quit? press 'y' to confirm quit");
-			} else
-			{
-				mvwprintw(stdscr, printYCoord, 0, "press 'q' to quit                                       ");
-			}
-			mvwprintw(stdscr, ++printYCoord, 0, "press 'R' to swap controllerType");
-
-			if(controllerPtr == nullptr)
-			{
-				mvwprintw(stdscr, ++printYCoord, 0, "choose controller:");
-				mvwprintw(stdscr, ++printYCoord, 0, "1. ProController");
-				mvwprintw(stdscr, ++printYCoord, 0, "2. LeftJoycon");
-				mvwprintw(stdscr, ++printYCoord, 0, "3. RightJoycon");
-				if(input == '1')
+				if(input == 'y' && quitButtonPressed)
 				{
-					controllerPtr = std::make_unique<Controller>(ControllerType::ProController);
-				} else if(input == '2')
+					if(pendingSaveChanges)
+					{
+						//save changes and quit
+						pendingSaveChanges = false;
+						changesSaved = true;
+						prevBodyColor = bodyColor;
+						prevButtonsColor = buttonsColor;
+						prevLeftGripColor = leftGripColor;
+						prevRightGripColor = rightGripColor;
+						initColors
+						(
+							bodyColor,
+							buttonsColor,
+							leftGripColor,
+							rightGripColor
+						);
+					}
+					if(changesSaved)
+					{
+						//quit, no changes made, thus no changes to be saved
+						colorChangeMenu = false;
+						forcePrintNextFrame = true;
+						forceClearNextFrame = true;
+					} else if(!pendingSaveChanges)
+					{
+						pendingSaveChanges = true;
+					}
+				} else if(input == 'q' && !quitButtonPressed)
 				{
-					controllerPtr = std::make_unique<Controller>(ControllerType::LeftJoycon);
-				} else if(input == '3')
+					quitButtonPressed = true;
+					if
+					(
+						bodyColor != prevBodyColor ||
+						buttonsColor != prevButtonsColor ||
+						leftGripColor != prevLeftGripColor ||
+						rightGripColor != prevRightGripColor
+					)
+					{
+						changesSaved = false;
+					} else
+					{
+						changesSaved = true;
+					}
+				} else
 				{
-					controllerPtr = std::make_unique<Controller>(ControllerType::RightJoycon);
+					quitButtonPressed = false;
+					if(pendingSaveChanges)
+					{
+						//quit, discard changes
+						pendingSaveChanges = false;
+						colorChangeMenu = false;
+						forcePrintNextFrame = true;
+						forceClearNextFrame = true;
+						bodyColor = prevBodyColor;
+						buttonsColor = prevButtonsColor;
+						leftGripColor = prevLeftGripColor;
+						rightGripColor = prevRightGripColor;
+						initColors
+						(
+							bodyColor,
+							buttonsColor,
+							leftGripColor,
+							rightGripColor
+						);
+					}
 				}
 
-				if(controllerPtr != nullptr)
+				if(quitButtonPressed)
+				{
+					if(pendingSaveChanges)
+					{
+						mvwprintw(stdscr, printYCoord, 0, "you have unsaved changes. press 'y' to save and quit, else discard changes");
+					} else
+					{
+						mvwprintw(stdscr, printYCoord, 0, "press 'y' to confirm leaving 'change controller colors' menu              ");
+					}
+				} else
+				{
+					mvwprintw(stdscr, printYCoord, 0, "press 'q' to leave 'change controller colors' menu                        ");
+				}
+
+				mvwprintw(stdscr, ++printYCoord, 0, "[←/→][h/l] to move to next color slider");
+				mvwprintw(stdscr, ++printYCoord, 0, "[H/L]      to move to next color slider group");
+				mvwprintw(stdscr, ++printYCoord, 0, "[↑/↓][k/j] to increase/decrease selected value by 1");
+				mvwprintw(stdscr, ++printYCoord, 0, "[K/J]      to increase/decrease selected value by 5");
+
+				const int colorChangeMenuCursorMax = 11;
+				const int colorChangeMenuCursorMin = 0;
+				static int colorChangeMenuCursor = 0;
+				if(input == 'h' || input == KEY_LEFT)
+				{
+					if(colorChangeMenuCursor == colorChangeMenuCursorMin)
+					{
+						colorChangeMenuCursor = colorChangeMenuCursorMax;
+					} else
+					{
+						--colorChangeMenuCursor;
+					}
+				} else if(input == 'l' || input == KEY_RIGHT)
+				{
+					if(colorChangeMenuCursor == colorChangeMenuCursorMax)
+					{
+						colorChangeMenuCursor = colorChangeMenuCursorMin;
+					} else
+					{
+						++colorChangeMenuCursor;
+					}
+				} else if(input == 'H')
+				{
+					//potentially buggy jumping? idk. Sunday, April 19, 2026, 13:24:53
+					colorChangeMenuCursor -= 3;
+					if(colorChangeMenuCursor < 0)
+					{
+						colorChangeMenuCursor += colorChangeMenuCursorMax + 1;
+					}
+				} else if(input == 'L')
+				{
+					colorChangeMenuCursor += 3;
+					if(colorChangeMenuCursor > colorChangeMenuCursorMax)
+					{
+						colorChangeMenuCursor -= colorChangeMenuCursorMax + 1;
+					}
+				}
+
+				bool up = false;
+				bool down = false;
+				int deltaColorValue = 1;
+				if(input == 'k' || input == 'K' || input == KEY_UP)
+				{
+					up = true;
+				} else if(input == 'j' || input == 'J' || input == KEY_DOWN)
+				{
+					down = true;
+				}
+				if(up || down)
+				{
+					forcePrintNextFrame = true;
+				}
+				if(input == 'K' || input == 'J')
+				{
+					deltaColorValue = 5;
+				}
+
+				bool reInitColors = false;
+				if(colorChangeMenuCursor == 0)
+				{
+					if(up)
+					{
+						bodyColor.r += deltaColorValue;
+						reInitColors = true;
+					} else if(down)
+					{
+						bodyColor.r -= deltaColorValue;
+						reInitColors = true;
+					}
+				} else if(colorChangeMenuCursor == 1)
+				{
+					if(up)
+					{
+						bodyColor.g += deltaColorValue;
+						reInitColors = true;
+					} else if(down)
+					{
+						bodyColor.g -= deltaColorValue;
+						reInitColors = true;
+					}
+				} else if(colorChangeMenuCursor == 2)
+				{
+					if(up)
+					{
+						bodyColor.b += deltaColorValue;
+						reInitColors = true;
+					} else if(down)
+					{
+						bodyColor.b -= deltaColorValue;
+						reInitColors = true;
+					}
+				} else if(colorChangeMenuCursor == 3)
+				{
+					if(up)
+					{
+						buttonsColor.r += deltaColorValue;
+						reInitColors = true;
+					} else if(down)
+					{
+						buttonsColor.r -= deltaColorValue;
+						reInitColors = true;
+					}
+				} else if(colorChangeMenuCursor == 4)
+				{
+					if(up)
+					{
+						buttonsColor.g += deltaColorValue;
+						reInitColors = true;
+					} else if(down)
+					{
+						buttonsColor.g -= deltaColorValue;
+						reInitColors = true;
+					}
+				} else if(colorChangeMenuCursor == 5)
+				{
+					if(up)
+					{
+						buttonsColor.b += deltaColorValue;
+						reInitColors = true;
+					} else if(down)
+					{
+						buttonsColor.b -= deltaColorValue;
+						reInitColors = true;
+					}
+				} else if(colorChangeMenuCursor == 6)
+				{
+					if(up)
+					{
+						leftGripColor.r += deltaColorValue;
+						reInitColors = true;
+					} else if(down)
+					{
+						leftGripColor.r -= deltaColorValue;
+						reInitColors = true;
+					}
+				} else if(colorChangeMenuCursor == 7)
+				{
+					if(up)
+					{
+						leftGripColor.g += deltaColorValue;
+						reInitColors = true;
+					} else if(down)
+					{
+						leftGripColor.g -= deltaColorValue;
+						reInitColors = true;
+					}
+				} else if(colorChangeMenuCursor == 8)
+				{
+					if(up)
+					{
+						leftGripColor.b += deltaColorValue;
+						reInitColors = true;
+					} else if(down)
+					{
+						leftGripColor.b -= deltaColorValue;
+						reInitColors = true;
+					}
+				} else if(colorChangeMenuCursor == 9)
+				{
+					if(up)
+					{
+						rightGripColor.r += deltaColorValue;
+						reInitColors = true;
+					} else if(down)
+					{
+						rightGripColor.r -= deltaColorValue;
+						reInitColors = true;
+					}
+				} else if(colorChangeMenuCursor == 10)
+				{
+					if(up)
+					{
+						rightGripColor.g += deltaColorValue;
+						reInitColors = true;
+					} else if(down)
+					{
+						rightGripColor.g -= deltaColorValue;
+						reInitColors = true;
+					}
+				} else if(colorChangeMenuCursor == 11)
+				{
+					if(up)
+					{
+						rightGripColor.b += deltaColorValue;
+						reInitColors = true;
+					} else if(down)
+					{
+						rightGripColor.b -= deltaColorValue;
+						reInitColors = true;
+					}
+				}
+
+				if(reInitColors)
 				{
 					initColors
 					(
-						controllerPtr->getBodyColor(),
-						controllerPtr->getButtonsColor(),
-						controllerPtr->getLeftGripColor(),
-						controllerPtr->getRightGripColor()
+						bodyColor,
+						buttonsColor,
+						leftGripColor,
+						rightGripColor
 					);
-					forcePrintNextFrame = true;
 				}
+
+				//kinda gross. fix this later. Sunday, April 19, 2026, 12:38:55
+				const int spacingBetweenColorSliders = 3;
+				++printYCoord;
+				std::pair<unsigned int, unsigned int> linesPrinted;
+				linesPrinted = printColorSliderAscii
+				(
+					"body color",
+					stdscr,
+					++printYCoord,
+					printXCoord,
+					bodyColorPairId,
+					bodyColorPairRId,
+					bodyColorPairGId,
+					bodyColorPairBId,
+					colorChangeMenuCursor == 0 && up,
+					colorChangeMenuCursor == 0 && down,
+					colorChangeMenuCursor == 1 && up,
+					colorChangeMenuCursor == 1 && down,
+					colorChangeMenuCursor == 2 && up,
+					colorChangeMenuCursor == 2 && down,
+					colorChangeMenuCursor == 0 ? true : false,
+					colorChangeMenuCursor == 1 ? true : false,
+					colorChangeMenuCursor == 2 ? true : false,
+					bodyColor
+				);
+				printXCoord += linesPrinted.second + spacingBetweenColorSliders;
+				linesPrinted = printColorSliderAscii
+				(
+					"buttons color",
+					stdscr,
+					printYCoord,
+					printXCoord,
+					buttonsColorPairId,
+					buttonsColorPairRId,
+					buttonsColorPairGId,
+					buttonsColorPairBId,
+					colorChangeMenuCursor == 3 && up,
+					colorChangeMenuCursor == 3 && down,
+					colorChangeMenuCursor == 4 && up,
+					colorChangeMenuCursor == 4 && down,
+					colorChangeMenuCursor == 5 && up,
+					colorChangeMenuCursor == 5 && down,
+					colorChangeMenuCursor == 3 ? true : false,
+					colorChangeMenuCursor == 4 ? true : false,
+					colorChangeMenuCursor == 5 ? true : false,
+					buttonsColor
+				);
+				printXCoord += linesPrinted.second + spacingBetweenColorSliders;
+				linesPrinted = printColorSliderAscii
+				(
+					"left grip color",
+					stdscr,
+					printYCoord,
+					printXCoord,
+					leftGripColorPairId,
+					leftGripColorPairRId,
+					leftGripColorPairGId,
+					leftGripColorPairBId,
+					colorChangeMenuCursor == 6 && up,
+					colorChangeMenuCursor == 6 && down,
+					colorChangeMenuCursor == 7 && up,
+					colorChangeMenuCursor == 7 && down,
+					colorChangeMenuCursor == 8 && up,
+					colorChangeMenuCursor == 8 && down,
+					colorChangeMenuCursor == 6 ? true : false,
+					colorChangeMenuCursor == 7 ? true : false,
+					colorChangeMenuCursor == 8 ? true : false,
+					leftGripColor
+				);
+				printXCoord += linesPrinted.second + spacingBetweenColorSliders;
+				linesPrinted = printColorSliderAscii
+				(
+					"right grip color",
+					stdscr,
+					printYCoord,
+					printXCoord,
+					rightGripColorPairId,
+					rightGripColorPairRId,
+					rightGripColorPairGId,
+					rightGripColorPairBId,
+					colorChangeMenuCursor == 9 && up,
+					colorChangeMenuCursor == 9 && down,
+					colorChangeMenuCursor == 10 && up,
+					colorChangeMenuCursor == 10 && down,
+					colorChangeMenuCursor == 11 && up,
+					colorChangeMenuCursor == 11 && down,
+					colorChangeMenuCursor == 9 ? true : false,
+					colorChangeMenuCursor == 10 ? true : false,
+					colorChangeMenuCursor == 11 ? true : false,
+					rightGripColor
+				);
+				printYCoord += linesPrinted.first;
 			} else
 			{
-				printYCoord += printControllerAsciiArt(*controllerPtr, stdscr, ++printYCoord, 0);
-				ControllerType controllerType = controllerPtr->getControllerType();
-				if(controllerType == ControllerType::ProController)
+				if(input == 'y' && quitButtonPressed)
 				{
-					mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: ProController");
-				} else if(controllerType == ControllerType::LeftJoycon)
+					shouldRun = false;
+				} else if(input == 'q')
 				{
-					mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: LeftJoycon   ");
+					quitButtonPressed = true;
 				} else
 				{
-					mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: RightJoycon  ");
+					quitButtonPressed = false;
 				}
-				mvwprintw(stdscr, ++printYCoord, 0, "toggled buttons: %s", controllerPtr->getControllerButtonJoystickStates().xboxButtonToggleShowPlusMinusOtherwiseHomeCapture ? "plus minus  " : "home capture");
-				mvwprintw(stdscr, ++printYCoord, 0, "isConnecting: %s", controllerPtr->isConnecting() ? "true " : "false");
-				mvwprintw(stdscr, ++printYCoord, 0, "isConnected: %s", controllerPtr->isConnected() ? "true " : "false");
-				mvwprintw(stdscr, ++printYCoord, 0, "isPairing: %s", controllerPtr->isPairing() ? "true " : "false");
-				mvwprintw(stdscr, ++printYCoord, 0, "isPaired: %s", controllerPtr->isPaired() ? "true " : "false");
+
+				if(input == 'R')
+				{
+					controllerPtr.reset();
+					clear();
+				} else if(input == 'C')
+				{
+					colorChangeMenu = true;
+					prevBodyColor = bodyColor;
+					prevButtonsColor = buttonsColor;
+					prevLeftGripColor = leftGripColor;
+					prevRightGripColor = rightGripColor;
+					forcePrintNextFrame = true;
+					forceClearNextFrame = true;
+				}
+
+				if(quitButtonPressed)
+				{
+					mvwprintw(stdscr, printYCoord, 0, "are you sure you want to quit? press 'y' to confirm quit");
+				} else
+				{
+					mvwprintw(stdscr, printYCoord, 0, "press 'q' to quit                                       ");
+				}
+				mvwprintw(stdscr, ++printYCoord, 0, "press 'R' to swap controllerType");
+				mvwprintw(stdscr, ++printYCoord, 0, "press 'C' to change controller colors");
+
+				if(controllerPtr == nullptr)
+				{
+					mvwprintw(stdscr, ++printYCoord, 0, "choose controller:");
+					mvwprintw(stdscr, ++printYCoord, 0, "1. ProController");
+					mvwprintw(stdscr, ++printYCoord, 0, "2. LeftJoycon");
+					mvwprintw(stdscr, ++printYCoord, 0, "3. RightJoycon");
+					if(testingMode)
+					{
+						if(input == '1' || input == '2' || input == '3')
+						{
+							messageQueue.queueMessage(std::format("{} you're in testing mode. Will not create controller", printPrefix));
+						}
+					} else
+					{
+						if(input == '1')
+						{
+							controllerPtr = std::make_unique<Controller>(ControllerType::ProController);
+						} else if(input == '2')
+						{
+							controllerPtr = std::make_unique<Controller>(ControllerType::LeftJoycon);
+						} else if(input == '3')
+						{
+							controllerPtr = std::make_unique<Controller>(ControllerType::RightJoycon);
+						}
+					}
+
+					if(controllerPtr != nullptr)
+					{
+						controllerPtr->setBodyColor(bodyColor);
+						controllerPtr->setButtonsColor(buttonsColor);
+						controllerPtr->setLeftGripColor(leftGripColor);
+						controllerPtr->setRightGripColor(rightGripColor);
+						initColors
+						(
+							bodyColor,
+							buttonsColor,
+							leftGripColor,
+							rightGripColor
+						);
+						forcePrintNextFrame = true;
+					}
+				} else
+				{
+					printYCoord += printControllerAsciiArt(*controllerPtr, stdscr, ++printYCoord, 0);
+					ControllerType controllerType = controllerPtr->getControllerType();
+					if(controllerType == ControllerType::ProController)
+					{
+						mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: ProController");
+					} else if(controllerType == ControllerType::LeftJoycon)
+					{
+						mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: LeftJoycon   ");
+					} else
+					{
+						mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: RightJoycon  ");
+					}
+					mvwprintw(stdscr, ++printYCoord, 0, "toggled buttons: %s", controllerPtr->getControllerButtonJoystickStates().xboxButtonToggleShowPlusMinusOtherwiseHomeCapture ? "plus minus  " : "home capture");
+					mvwprintw(stdscr, ++printYCoord, 0, "isConnecting: %s", controllerPtr->isConnecting() ? "true " : "false");
+					mvwprintw(stdscr, ++printYCoord, 0, "isConnected: %s", controllerPtr->isConnected() ? "true " : "false");
+					mvwprintw(stdscr, ++printYCoord, 0, "isPairing: %s", controllerPtr->isPairing() ? "true " : "false");
+					mvwprintw(stdscr, ++printYCoord, 0, "isPaired: %s", controllerPtr->isPaired() ? "true " : "false");
+				}
 			}
 			refresh();
 		}
