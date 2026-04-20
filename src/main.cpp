@@ -1,15 +1,13 @@
+#include <cctype>
 #include <clocale>
 #include <print>
 #include <cstdlib>
+#include <string>
+#include <filesystem>
+#include <fstream>
 
 #include <cursesw.h>
 #include <curses.h>
-#include <unistd.h>
-#include <bluetooth/bluetooth.h>
-#include <bluetooth/hci.h>
-#include <bluetooth/hci_lib.h>
-
-#include <sdbus-c++/sdbus-c++.h>
 
 #include "MessageQueue.hpp"
 #include "Controller.hpp"
@@ -265,7 +263,7 @@ int printControllerAsciiArt(const Controller& controller, WINDOW* window, unsign
 			{2, 9}, {2, 10}, {2, 11}, {2, 12}, {2, 13}, {2, 14}, {2, 30}, {2, 31}, {2, 32}, {2, 33}, {2, 34}, {2, 35},
 			{3, 9}, {3, 10}, {3, 11}, {3, 12}, {3, 13}, {3, 14}, {3, 30}, {3, 31}, {3, 32}, {3, 33}, {3, 34}, {3, 35},
 			{4, 42},
-			{5, 9}, {5, 15}, {5, 16}, {5, 17}, {5, 18}, {5, 19}, {5, 37}, 
+			{5, 9}, {5, 15}, {5, 16}, {5, 17}, {5, 18}, {5, 19}, {5, 37},
 			{6, 15}, {6, 16}, {6, 17}, {6, 18}, {6, 19}, {6, 35}, {6, 39},
 			{7, 15}, {7, 16}, {7, 17}, {7, 18}, {7, 19}, {7, 37}
 		};
@@ -301,9 +299,9 @@ int printControllerAsciiArt(const Controller& controller, WINDOW* window, unsign
 
 	for(size_t y = 0; y < controllerAsciiArt.size(); ++y)
 	{
-		attron(COLOR_PAIR(bodyColorPairId));
+		wattron(window, COLOR_PAIR(bodyColorPairId));
 		mvwaddwstr(window, startY + y, startX, controllerAsciiArt.at(y).c_str());
-		attroff(COLOR_PAIR(bodyColorPairId));
+		wattroff(window, COLOR_PAIR(bodyColorPairId));
 	}
 
 	for(size_t x = 0; x < controllerButtonAsciiCoords.size(); ++x)
@@ -370,11 +368,174 @@ void initColors(Color bodyColor, Color buttonsColor, Color leftGripColor, Color 
 	init_pair(buttonsColorPairGId, buttonsColorGId, backgroundColor);
 	init_pair(buttonsColorPairBId, buttonsColorBId, backgroundColor);
 	init_pair(leftGripColorPairId, leftGripColorId, backgroundColor);
+	init_pair(leftGripColorPairRId, leftGripColorRId, backgroundColor);
+	init_pair(leftGripColorPairGId, leftGripColorGId, backgroundColor);
+	init_pair(leftGripColorPairBId, leftGripColorBId, backgroundColor);
 	init_pair(rightGripColorPairId, rightGripColorId, backgroundColor);
 	init_pair(rightGripColorPairRId, rightGripColorRId, backgroundColor);
 	init_pair(rightGripColorPairGId, rightGripColorGId, backgroundColor);
 	init_pair(rightGripColorPairBId, rightGripColorBId, backgroundColor);
 	init_pair(playerLightColorPairId, playerLightColorId, backgroundColor);
+}
+
+bool loadColorsFromFile(const std::filesystem::path& path, Color& bodyColor, Color& buttonsColor, Color& leftGripColor, Color& rightGripColor)
+{
+
+	const std::string printPrefix = "[fstream read]";
+	MessageQueue& messageQueue = MessageQueue::getInstance();
+
+	if(std::filesystem::is_empty(path))
+	{
+		messageQueue.queueMessage(std::format("{} file is empty!", printPrefix));
+		return false;
+	}
+
+	std::fstream read(path, std::fstream::in);
+	if(read.fail())
+	{
+		messageQueue.queueMessage(std::format("{} failed to read from {}", printPrefix, path.string()));
+		return false;
+	}
+
+	std::function<bool(std::string, Color&)> stringToColor = [](std::string input, Color& color) -> bool
+	{
+		std::vector<int> nums;
+
+		int firstNumIndex = -1;
+		int secondNumIndex = -1;
+		for(size_t x = 0; x < input.size(); ++x)
+		{
+			if(std::isdigit(input.at(x)))
+			{
+				if(firstNumIndex == -1)
+				{
+					firstNumIndex = x;
+					secondNumIndex = x + 1;
+				} else
+				{
+					secondNumIndex = x + 1;
+				}
+			}
+			if
+			(
+				(
+					firstNumIndex != -1 &&
+					secondNumIndex != -1
+				) &&
+				(
+					x + 1 == input.size() ||
+					!std::isdigit(input.at(x))
+				)
+			)
+			{
+				nums.push_back(std::stoi(input.substr(firstNumIndex, secondNumIndex - firstNumIndex)));
+				firstNumIndex = -1;
+				secondNumIndex = -1;
+			}
+
+			if(nums.size() >= 3)
+			{
+				color.r = nums.at(0);
+				color.g = nums.at(1);
+				color.b = nums.at(2);
+				return true;
+			}
+		}
+		return false;
+	};
+
+	Color tempColor;
+	std::string getlinestring;
+	bool thingsWentSmoothly = true;
+	unsigned int lineNumber = 1;
+	while(std::getline(read, getlinestring))
+	{
+		for(size_t x = 0; x < getlinestring.size(); ++x)
+		{
+			getlinestring.at(x) = std::tolower(getlinestring.at(x));
+		}
+
+		bool badStringToColor = false;
+		if(getlinestring.find("body") != std::string::npos)
+		{
+			if(stringToColor(getlinestring, tempColor))
+			{
+				bodyColor = tempColor;
+			} else
+			{
+				badStringToColor = true;
+				thingsWentSmoothly = false;
+			}
+		} else if(getlinestring.find("buttons") != std::string::npos)
+		{
+			if(stringToColor(getlinestring, tempColor))
+			{
+				buttonsColor = tempColor;
+			} else
+			{
+				badStringToColor = true;
+				thingsWentSmoothly = false;
+			}
+		} else if(getlinestring.find("leftgrip") != std::string::npos)
+		{
+			if(stringToColor(getlinestring, tempColor))
+			{
+				leftGripColor = tempColor;
+			} else
+			{
+				badStringToColor = true;
+				thingsWentSmoothly = false;
+			}
+		} else if(getlinestring.find("rightgrip") != std::string::npos)
+		{
+			if(stringToColor(getlinestring, tempColor))
+			{
+				rightGripColor = tempColor;
+			} else
+			{
+				badStringToColor = true;
+				thingsWentSmoothly = false;
+			}
+		}
+
+		if(badStringToColor)
+		{
+			messageQueue.queueMessage
+			(
+				std::format
+				(
+					"{} something went wrong while trying to parse line {} in file \"{}\" on:\n{}",
+					printPrefix,
+					lineNumber,
+					path.string(),
+					getlinestring
+				)
+			);
+		}
+
+		++lineNumber;
+	}
+
+	return thingsWentSmoothly;
+}
+
+bool writeColorsToFile(const std::filesystem::path& path, const Color bodyColor, const Color buttonsColor, const Color leftGripColor, const Color rightGripColor)
+{
+	const std::string printPrefix = "[fstream write]";
+	MessageQueue& messageQueue = MessageQueue::getInstance();
+
+	std::fstream write(path, std::fstream::out);
+	if(write.fail())
+	{
+		messageQueue.queueMessage(std::format("{} failed to write to {}", printPrefix, path.string()));
+		return false;
+	}
+
+	write << "body " << std::to_string(bodyColor.r) << ' ' << std::to_string(bodyColor.g) << ' ' << std::to_string(bodyColor.b) << '\n';
+	write << "buttons " << std::to_string(buttonsColor.r) << ' ' << std::to_string(buttonsColor.g) << ' ' << std::to_string(buttonsColor.b) << '\n';
+	write << "leftGrip " << std::to_string(leftGripColor.r) << ' ' << std::to_string(leftGripColor.g) << ' ' << std::to_string(leftGripColor.b) << '\n';
+	write << "rightGrip " << std::to_string(rightGripColor.r) << ' ' << std::to_string(rightGripColor.g) << ' ' << std::to_string(rightGripColor.b) << '\n';
+	return true;
 }
 
 std::pair<unsigned int, unsigned int> printColorSliderAscii
@@ -399,54 +560,56 @@ std::pair<unsigned int, unsigned int> printColorSliderAscii
 	Color color
 )
 {
-	attron(A_BOLD);
-	mvwprintw(stdscr, startY, startX, "%s", title.c_str());
-	attroff(A_BOLD);
-	attron(COLOR_PAIR(colorPairId));
-	mvwprintw(stdscr, ++startY, startX, "█████████████████");
-	attroff(COLOR_PAIR(colorPairId));
-	attron(COLOR_PAIR(colorPairRId));
-	mvwprintw(stdscr, ++startY, startX, "█████");
-	attroff(COLOR_PAIR(colorPairRId));
-	attron(COLOR_PAIR(colorPairGId));
-	mvwprintw(stdscr, startY, startX += 6, "█████");
-	attroff(COLOR_PAIR(colorPairGId));
-	attron(COLOR_PAIR(colorPairBId));
-	mvwprintw(stdscr, startY, startX += 6, "█████");
-	attroff(COLOR_PAIR(colorPairBId));
+	wattron(window, A_BOLD);
+	wattron(window, A_REVERSE);
+	mvwprintw(window, startY, startX, "%s", title.c_str());
+	wattroff(window, A_REVERSE);
+	wattroff(window, A_BOLD);
+	wattron(window, COLOR_PAIR(colorPairId));
+	mvwprintw(window, ++startY, startX, "█████████████████");
+	wattroff(window, COLOR_PAIR(colorPairId));
+	wattron(window, COLOR_PAIR(colorPairRId));
+	mvwprintw(window, ++startY, startX, "█████");
+	wattroff(window, COLOR_PAIR(colorPairRId));
+	wattron(window, COLOR_PAIR(colorPairGId));
+	mvwprintw(window, startY, startX += 6, "█████");
+	wattroff(window, COLOR_PAIR(colorPairGId));
+	wattron(window, COLOR_PAIR(colorPairBId));
+	mvwprintw(window, startY, startX += 6, "█████");
+	wattroff(window, COLOR_PAIR(colorPairBId));
 	startX -= 12;
-	if(RUpSelected){ attron(A_REVERSE); }
-	mvwprintw(stdscr, ++startY, startX, "  ⌃  ");
-	if(RUpSelected){ attroff(A_REVERSE); }
-	mvwprintw(stdscr, ++startY, startX, "  R  ");
-	if(RSelected){ attron(A_REVERSE); }
-	mvwprintw(stdscr, ++startY, startX, "(%03d)", color.r);
-	if(RSelected){ attroff(A_REVERSE); }
-	if(RDownSelected){ attron(A_REVERSE); }
-	mvwprintw(stdscr, ++startY, startX, "  ⌄  ");
-	if(RDownSelected){ attroff(A_REVERSE); }
+	if(RUpSelected){ wattron(window, A_REVERSE); }
+	mvwprintw(window, ++startY, startX, "  ⌃  ");
+	if(RUpSelected){ wattroff(window, A_REVERSE); }
+	mvwprintw(window, ++startY, startX, "  R  ");
+	if(RSelected){ wattron(window, A_REVERSE); }
+	mvwprintw(window, ++startY, startX, "(%03d)", color.r);
+	if(RSelected){ wattroff(window, A_REVERSE); }
+	if(RDownSelected){ wattron(window, A_REVERSE); }
+	mvwprintw(window, ++startY, startX, "  ⌄  ");
+	if(RDownSelected){ wattroff(window, A_REVERSE); }
 	startY -= 4;
-	if(GUpSelected){ attron(A_REVERSE); }
-	mvwprintw(stdscr, ++startY, startX + 6, "  ⌃  ");
-	if(GUpSelected){ attroff(A_REVERSE); }
-	mvwprintw(stdscr, ++startY, startX + 6, "  G  ");
-	if(GSelected){ attron(A_REVERSE); }
-	mvwprintw(stdscr, ++startY, startX + 6, "(%03d)", color.g);
-	if(GSelected){ attroff(A_REVERSE); }
-	if(GDownSelected){ attron(A_REVERSE); }
-	mvwprintw(stdscr, ++startY, startX + 6, "  ⌄  ");
-	if(GDownSelected){ attroff(A_REVERSE); }
+	if(GUpSelected){ wattron(window, A_REVERSE); }
+	mvwprintw(window, ++startY, startX + 6, "  ⌃  ");
+	if(GUpSelected){ wattroff(window, A_REVERSE); }
+	mvwprintw(window, ++startY, startX + 6, "  G  ");
+	if(GSelected){ wattron(window, A_REVERSE); }
+	mvwprintw(window, ++startY, startX + 6, "(%03d)", color.g);
+	if(GSelected){ wattroff(window, A_REVERSE); }
+	if(GDownSelected){ wattron(window, A_REVERSE); }
+	mvwprintw(window, ++startY, startX + 6, "  ⌄  ");
+	if(GDownSelected){ wattroff(window, A_REVERSE); }
 	startY -= 4;
-	if(BUpSelected){ attron(A_REVERSE); }
-	mvwprintw(stdscr, ++startY, startX + 12, "  ⌃  ");
-	if(BUpSelected){ attroff(A_REVERSE); }
-	mvwprintw(stdscr, ++startY, startX + 12, "  B  ");
-	if(BSelected){ attron(A_REVERSE); }
-	mvwprintw(stdscr, ++startY, startX + 12, "(%03d)", color.b);
-	if(BSelected){ attroff(A_REVERSE); }
-	if(BDownSelected){ attron(A_REVERSE); }
-	mvwprintw(stdscr, ++startY, startX + 12, "  ⌄  ");
-	if(BDownSelected){ attroff(A_REVERSE); }
+	if(BUpSelected){ wattron(window, A_REVERSE); }
+	mvwprintw(window, ++startY, startX + 12, "  ⌃  ");
+	if(BUpSelected){ wattroff(window, A_REVERSE); }
+	mvwprintw(window, ++startY, startX + 12, "  B  ");
+	if(BSelected){ wattron(window, A_REVERSE); }
+	mvwprintw(window, ++startY, startX + 12, "(%03d)", color.b);
+	if(BSelected){ wattroff(window, A_REVERSE); }
+	if(BDownSelected){ wattron(window, A_REVERSE); }
+	mvwprintw(window, ++startY, startX + 12, "  ⌄  ");
+	if(BDownSelected){ wattroff(window, A_REVERSE); }
 
 	//lines printed. fix magic number later. bad habit. Saturday, April 18, 2026, 19:45:22
 	//form (y, x) pair
@@ -487,6 +650,9 @@ int main(int argc, char** argv)
 	start_color();
 	use_default_colors(); //allows for -1 for transparent background
 
+	const std::filesystem::path colorsDirectory("colors");
+	const std::filesystem::path defaultSavedColorsPath(colorsDirectory / "DefaultSave");
+
 	MessageQueue& messageQueue = MessageQueue::getInstance();
 	std::unique_ptr<Controller> controllerPtr;
 	Color bodyColor;
@@ -497,25 +663,27 @@ int main(int argc, char** argv)
 	Color prevButtonsColor;
 	Color prevLeftGripColor;
 	Color prevRightGripColor;
-	initColors
-	(
-		//need to call at least once before trying to change/print color defs,
-		//otherwise ncurses doesn't like for some reason,
-		//and won't change color defs sometimes
-		bodyColor,
-		buttonsColor,
-		leftGripColor,
-		rightGripColor
-	);
+	if(loadColorsFromFile(defaultSavedColorsPath, bodyColor, buttonsColor, leftGripColor, rightGripColor))
+	{
+		messageQueue.queueMessage(std::format("{} loaded previously saved colors from \"{}\"", printPrefix, defaultSavedColorsPath.string()));
+	}
+	initColors(bodyColor, buttonsColor, leftGripColor, rightGripColor);
 
 	int screenHeight;
 	int screenWidth;
 	getmaxyx(stdscr, screenHeight, screenWidth);
 
-	int messagesWindowHeight = screenHeight;
-	int messagesWindowWidth = screenWidth / 2;
-	int messagesWindowY = 0;
-	int messagesWindowX = screenWidth / 2;
+	unsigned int mainWindowHeight = screenHeight;
+	unsigned int mainWindowWidth = screenWidth / 2;
+	unsigned int mainWindowY = 0;
+	unsigned int mainWindowX = 0;
+	WINDOW* mainWindow = newwin(mainWindowHeight, mainWindowWidth, mainWindowY, mainWindowX);
+	wresize(mainWindow, mainWindowHeight, mainWindowWidth);
+
+	unsigned int messagesWindowHeight = screenHeight;
+	unsigned int messagesWindowWidth = screenWidth - mainWindowWidth;
+	unsigned int messagesWindowY = 0;
+	unsigned int messagesWindowX = mainWindowWidth + 1;
 	WINDOW* messagesWindow = newwin(messagesWindowHeight, messagesWindowWidth, messagesWindowY, messagesWindowX);
 	scrollok(messagesWindow, true);
 
@@ -526,8 +694,8 @@ int main(int argc, char** argv)
 	bool forceClearNextFrame = false;
 	bool quitButtonPressed = false;
 	bool colorChangeMenu = false;
-	bool pendingSaveChanges = false;
-	bool changesSaved = true;
+	bool saveButtonPressed = false;
+	bool showAreYouSure = false;
 	bool shouldRun = true;
 	while(shouldRun)
 	{
@@ -548,112 +716,84 @@ int main(int argc, char** argv)
 			if(forceClearNextFrame)
 			{
 				forceClearNextFrame = false;
-				clear();
+				wclear(mainWindow);
 			}
 
-			int printYCoord = 0;
-			int printXCoord = 0;
+			unsigned int printYCoord = 0;
+			unsigned int printXCoord = 0;
 			if(input == KEY_RESIZE)
 			{
 				getmaxyx(stdscr, screenHeight, screenWidth);
+				mainWindowHeight = screenHeight;
+				mainWindowWidth = screenWidth / 2;
+				wresize(mainWindow, mainWindowHeight, mainWindowWidth);
+
 				messagesWindowHeight = screenHeight;
-				messagesWindowWidth = screenWidth / 2;
+				messagesWindowWidth = screenWidth - mainWindowWidth;
 				messagesWindowY = 0;
-				messagesWindowX = screenWidth / 2;
+				messagesWindowX = mainWindowX + mainWindowWidth;
 				wresize(messagesWindow, messagesWindowHeight, messagesWindowWidth);
 				mvwin(messagesWindow, messagesWindowY, messagesWindowX);
-				clear();
 			}
 
 			if(colorChangeMenu)
 			{
-				if(input == 'y' && quitButtonPressed)
-				{
-					if(pendingSaveChanges)
-					{
-						//save changes and quit
-						pendingSaveChanges = false;
-						changesSaved = true;
-						prevBodyColor = bodyColor;
-						prevButtonsColor = buttonsColor;
-						prevLeftGripColor = leftGripColor;
-						prevRightGripColor = rightGripColor;
-						initColors
-						(
-							bodyColor,
-							buttonsColor,
-							leftGripColor,
-							rightGripColor
-						);
-					}
-					if(changesSaved)
-					{
-						//quit, no changes made, thus no changes to be saved
-						colorChangeMenu = false;
-						forcePrintNextFrame = true;
-						forceClearNextFrame = true;
-					} else if(!pendingSaveChanges)
-					{
-						pendingSaveChanges = true;
-					}
-				} else if(input == 'q' && !quitButtonPressed)
+				if(input == 'q' && !quitButtonPressed && !showAreYouSure)
 				{
 					quitButtonPressed = true;
-					if
-					(
-						bodyColor != prevBodyColor ||
-						buttonsColor != prevButtonsColor ||
-						leftGripColor != prevLeftGripColor ||
-						rightGripColor != prevRightGripColor
-					)
+					showAreYouSure = true;
+				} else if(input == 's' && !saveButtonPressed && !showAreYouSure)
+				{
+					saveButtonPressed = true;
+					showAreYouSure = true;
+				} else if(input == 'y' && showAreYouSure)
+				{
+					forcePrintNextFrame = true;
+					if(quitButtonPressed)
 					{
-						changesSaved = false;
-					} else
+						colorChangeMenu = false;
+						forceClearNextFrame = true;
+					} else if(saveButtonPressed)
 					{
-						changesSaved = true;
+						if(writeColorsToFile(defaultSavedColorsPath, bodyColor, buttonsColor, leftGripColor, rightGripColor))
+						{
+							messageQueue.queueMessage(std::format("{} successfully wrote colors to file \"{}\"", printPrefix, defaultSavedColorsPath.string()));
+						}
+						initColors(bodyColor, buttonsColor, leftGripColor, rightGripColor);
+						if(controllerPtr != nullptr)
+						{
+							controllerPtr->setBodyColor(bodyColor);
+							controllerPtr->setButtonsColor(buttonsColor);
+							controllerPtr->setLeftGripColor(leftGripColor);
+							controllerPtr->setRightGripColor(rightGripColor);
+						}
 					}
 				} else
 				{
 					quitButtonPressed = false;
-					if(pendingSaveChanges)
-					{
-						//quit, discard changes
-						pendingSaveChanges = false;
-						colorChangeMenu = false;
-						forcePrintNextFrame = true;
-						forceClearNextFrame = true;
-						bodyColor = prevBodyColor;
-						buttonsColor = prevButtonsColor;
-						leftGripColor = prevLeftGripColor;
-						rightGripColor = prevRightGripColor;
-						initColors
-						(
-							bodyColor,
-							buttonsColor,
-							leftGripColor,
-							rightGripColor
-						);
-					}
+					saveButtonPressed = false;
+					showAreYouSure = false;
 				}
 
-				if(quitButtonPressed)
+				if(quitButtonPressed && showAreYouSure)
 				{
-					if(pendingSaveChanges)
-					{
-						mvwprintw(stdscr, printYCoord, 0, "you have unsaved changes. press 'y' to save and quit, else discard changes");
-					} else
-					{
-						mvwprintw(stdscr, printYCoord, 0, "press 'y' to confirm leaving 'change controller colors' menu              ");
-					}
+					mvwprintw(mainWindow, printYCoord, 0, "quit color change menu? 'y' to continue, else abort");
 				} else
 				{
-					mvwprintw(stdscr, printYCoord, 0, "press 'q' to leave 'change controller colors' menu                        ");
+					mvwprintw(mainWindow, printYCoord, 0, "press 'q' to quit color change menu                ");
+				}
+				if(saveButtonPressed && showAreYouSure)
+				{
+					mvwprintw(mainWindow, ++printYCoord, 0, "save current colors to file? 'y' to continue, else abort");
+				} else
+				{
+					mvwprintw(mainWindow, ++printYCoord, 0, "press 's' to save current colors to file                ");
 				}
 
-				mvwprintw(stdscr, ++printYCoord, 0, "[←/→][h/l] to move to next color slider");
-				mvwprintw(stdscr, ++printYCoord, 0, "[H/L]      to move to next color slider group");
-				mvwprintw(stdscr, ++printYCoord, 0, "[↑/↓][k/j] to increase/decrease selected value by 1");
-				mvwprintw(stdscr, ++printYCoord, 0, "[K/J]      to increase/decrease selected value by 5");
+				mvwprintw(mainWindow, ++printYCoord, 0, "[←/→][h/l] to move to next color slider");
+				mvwprintw(mainWindow, ++printYCoord, 0, "[H/L]      to move to next color slider group");
+				mvwprintw(mainWindow, ++printYCoord, 0, "[↑/↓][k/j] to increase/decrease selected value by 1");
+				mvwprintw(mainWindow, ++printYCoord, 0, "[K/J]      to increase/decrease selected value by 5");
 
 				const int colorChangeMenuCursorMax = 11;
 				const int colorChangeMenuCursorMin = 0;
@@ -680,7 +820,7 @@ int main(int argc, char** argv)
 				{
 					//potentially buggy jumping? idk. Sunday, April 19, 2026, 13:24:53
 					colorChangeMenuCursor -= 3;
-					if(colorChangeMenuCursor < 0)
+					if(colorChangeMenuCursor < colorChangeMenuCursorMin)
 					{
 						colorChangeMenuCursor += colorChangeMenuCursorMax + 1;
 					}
@@ -865,7 +1005,7 @@ int main(int argc, char** argv)
 				linesPrinted = printColorSliderAscii
 				(
 					"body color",
-					stdscr,
+					mainWindow,
 					++printYCoord,
 					printXCoord,
 					bodyColorPairId,
@@ -887,7 +1027,7 @@ int main(int argc, char** argv)
 				linesPrinted = printColorSliderAscii
 				(
 					"buttons color",
-					stdscr,
+					mainWindow,
 					printYCoord,
 					printXCoord,
 					buttonsColorPairId,
@@ -909,7 +1049,7 @@ int main(int argc, char** argv)
 				linesPrinted = printColorSliderAscii
 				(
 					"left grip color",
-					stdscr,
+					mainWindow,
 					printYCoord,
 					printXCoord,
 					leftGripColorPairId,
@@ -931,7 +1071,7 @@ int main(int argc, char** argv)
 				linesPrinted = printColorSliderAscii
 				(
 					"right grip color",
-					stdscr,
+					mainWindow,
 					printYCoord,
 					printXCoord,
 					rightGripColorPairId,
@@ -950,6 +1090,104 @@ int main(int argc, char** argv)
 					rightGripColor
 				);
 				printYCoord += linesPrinted.first;
+
+				++printYCoord;
+				mvwprintw(mainWindow, ++printYCoord, 0, "[u/i]   to traverse saved color profiles");
+				mvwprintw(mainWindow, ++printYCoord, 0, "[Enter] to load saved color profile");
+				++printYCoord;
+
+				//kinda inefficient? fix later idk. Sunday, April 19, 2026, 18:12:58
+				std::vector<std::filesystem::path> files;
+				if(std::filesystem::exists(colorsDirectory))
+				{
+					for
+					(
+						std::filesystem::directory_iterator it(colorsDirectory);
+						it != std::filesystem::directory_iterator();
+						++it
+					)
+					{
+						files.push_back(*it);
+					}
+				}
+
+				static unsigned int filesCursor = 0;
+				if(files.empty())
+				{
+					filesCursor = 0;
+				} else
+				{
+					if(filesCursor >= files.size())
+					{
+						filesCursor = files.size() - 1;
+					}
+					if(input == 'i')
+					{
+						filesCursor += 1;
+						if(filesCursor >= files.size())
+						{
+							filesCursor = 0;
+						}
+					} else if(input == 'u')
+					{
+						if(filesCursor == 0)
+						{
+							filesCursor = files.size() - 1;
+						} else
+						{
+							filesCursor -= 1;
+						}
+					}
+				}
+
+				wclrtobot(mainWindow);
+				mvwprintw(mainWindow, ++printYCoord, 0, "%s/", std::filesystem::current_path().filename().c_str());
+				if(files.empty())
+				{
+					mvwprintw(mainWindow, ++printYCoord, 0, "╰[empty]");
+				} else
+				{
+					for(size_t x = 0; x < files.size(); ++x)
+					{
+						if(x == filesCursor) { wattron(mainWindow, A_REVERSE); }
+						mvwprintw(mainWindow, ++printYCoord, 0, "%s─%s", x + 1 < files.size() ? "├" : "╰", files.at(x).c_str());
+						if(x == filesCursor) { wattroff(mainWindow, A_REVERSE); }
+					}
+
+					++printYCoord;
+					wattron(mainWindow, A_BOLD);
+					mvwprintw(mainWindow, ++printYCoord, 0, "selected file preview:");
+					wattroff(mainWindow, A_BOLD);
+					std::string getlinestring;
+					std::fstream read;
+					read.open(files.at(filesCursor), std::fstream::in);
+					if(read.fail())
+					{
+						messageQueue.queueMessage(std::format("{} failed to load file preview from file \"{}\"", printPrefix, files.at(filesCursor).string()));
+					} else
+					{
+						while(std::getline(read, getlinestring))
+						{
+							mvwprintw(mainWindow, ++printYCoord, 0, "%s", getlinestring.c_str());
+						}
+					}
+
+					if
+					(
+						input == KEY_ENTER ||
+						input == '\r' ||
+						input == '\n'
+					)
+					{
+						if(loadColorsFromFile(files.at(filesCursor), bodyColor, buttonsColor, leftGripColor, rightGripColor))
+						{
+							initColors(bodyColor, buttonsColor, leftGripColor, rightGripColor);
+							forcePrintNextFrame = true;
+							messageQueue.queueMessage(std::format("{} successfully loaded colors from file \"{}\"", printPrefix, files.at(filesCursor).string()));
+						}
+						forcePrintNextFrame = true;
+					}
+				}
 			} else
 			{
 				if(input == 'y' && quitButtonPressed)
@@ -966,7 +1204,7 @@ int main(int argc, char** argv)
 				if(input == 'R')
 				{
 					controllerPtr.reset();
-					clear();
+					wclear(mainWindow);
 				} else if(input == 'C')
 				{
 					colorChangeMenu = true;
@@ -980,20 +1218,20 @@ int main(int argc, char** argv)
 
 				if(quitButtonPressed)
 				{
-					mvwprintw(stdscr, printYCoord, 0, "are you sure you want to quit? press 'y' to confirm quit");
+					mvwprintw(mainWindow, printYCoord, 0, "are you sure you want to quit? press 'y' to confirm quit");
 				} else
 				{
-					mvwprintw(stdscr, printYCoord, 0, "press 'q' to quit                                       ");
+					mvwprintw(mainWindow, printYCoord, 0, "press 'q' to quit                                       ");
 				}
-				mvwprintw(stdscr, ++printYCoord, 0, "press 'R' to swap controllerType");
-				mvwprintw(stdscr, ++printYCoord, 0, "press 'C' to change controller colors");
+				mvwprintw(mainWindow, ++printYCoord, 0, "press 'R' to swap controllerType");
+				mvwprintw(mainWindow, ++printYCoord, 0, "press 'C' to change controller colors");
 
 				if(controllerPtr == nullptr)
 				{
-					mvwprintw(stdscr, ++printYCoord, 0, "choose controller:");
-					mvwprintw(stdscr, ++printYCoord, 0, "1. ProController");
-					mvwprintw(stdscr, ++printYCoord, 0, "2. LeftJoycon");
-					mvwprintw(stdscr, ++printYCoord, 0, "3. RightJoycon");
+					mvwprintw(mainWindow, ++printYCoord, 0, "choose controller:");
+					mvwprintw(mainWindow, ++printYCoord, 0, "1. ProController");
+					mvwprintw(mainWindow, ++printYCoord, 0, "2. LeftJoycon");
+					mvwprintw(mainWindow, ++printYCoord, 0, "3. RightJoycon");
 					if(testingMode)
 					{
 						if(input == '1' || input == '2' || input == '3')
@@ -1031,26 +1269,26 @@ int main(int argc, char** argv)
 					}
 				} else
 				{
-					printYCoord += printControllerAsciiArt(*controllerPtr, stdscr, ++printYCoord, 0);
+					printYCoord += printControllerAsciiArt(*controllerPtr, mainWindow, ++printYCoord, 0);
 					ControllerType controllerType = controllerPtr->getControllerType();
 					if(controllerType == ControllerType::ProController)
 					{
-						mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: ProController");
+						mvwprintw(mainWindow, ++printYCoord, 0, "ControllerType: ProController");
 					} else if(controllerType == ControllerType::LeftJoycon)
 					{
-						mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: LeftJoycon   ");
+						mvwprintw(mainWindow, ++printYCoord, 0, "ControllerType: LeftJoycon   ");
 					} else
 					{
-						mvwprintw(stdscr, ++printYCoord, 0, "ControllerType: RightJoycon  ");
+						mvwprintw(mainWindow, ++printYCoord, 0, "ControllerType: RightJoycon  ");
 					}
-					mvwprintw(stdscr, ++printYCoord, 0, "toggled buttons: %s", controllerPtr->getControllerButtonJoystickStates().xboxButtonToggleShowPlusMinusOtherwiseHomeCapture ? "plus minus  " : "home capture");
-					mvwprintw(stdscr, ++printYCoord, 0, "isConnecting: %s", controllerPtr->isConnecting() ? "true " : "false");
-					mvwprintw(stdscr, ++printYCoord, 0, "isConnected: %s", controllerPtr->isConnected() ? "true " : "false");
-					mvwprintw(stdscr, ++printYCoord, 0, "isPairing: %s", controllerPtr->isPairing() ? "true " : "false");
-					mvwprintw(stdscr, ++printYCoord, 0, "isPaired: %s", controllerPtr->isPaired() ? "true " : "false");
+					mvwprintw(mainWindow, ++printYCoord, 0, "toggled buttons: %s", controllerPtr->getControllerButtonJoystickStates().xboxButtonToggleShowPlusMinusOtherwiseHomeCapture ? "plus minus  " : "home capture");
+					mvwprintw(mainWindow, ++printYCoord, 0, "isConnecting: %s", controllerPtr->isConnecting() ? "true " : "false");
+					mvwprintw(mainWindow, ++printYCoord, 0, "isConnected: %s", controllerPtr->isConnected() ? "true " : "false");
+					mvwprintw(mainWindow, ++printYCoord, 0, "isPairing: %s", controllerPtr->isPairing() ? "true " : "false");
+					mvwprintw(mainWindow, ++printYCoord, 0, "isPaired: %s", controllerPtr->isPaired() ? "true " : "false");
 				}
 			}
-			refresh();
+			wrefresh(mainWindow);
 		}
 
 		std::optional<std::string> nextMessage = messageQueue.getNextMessage();
@@ -1061,6 +1299,7 @@ int main(int argc, char** argv)
 		}
 	}
 
+	delwin(mainWindow);
 	delwin(messagesWindow);
 	endwin();
 

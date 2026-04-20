@@ -62,6 +62,17 @@ struct Color
 		}
 		return false;
 	}
+	Color& operator=(const Color& rhs)
+	{
+		if(this == &rhs)
+		{
+			return *this;
+		}
+		r = rhs.r;
+		g = rhs.g;
+		b = rhs.b;
+		return *this;
+	}
 	unsigned char r = 0;
 	unsigned char g = 0;
 	unsigned char b = 0;

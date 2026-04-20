@@ -3,12 +3,20 @@
 if [ $# -gt 0 ]; then
 	echo "[$0] launching in test mode"
 	echo "[$0] will not disable bluetooth or do anything sudo related"
-	echo "[$0] sleep 1 second so you can read this lol"
-	sleep 1
 	echo "[$0] running joyconSpoofer"
 	./build/joyconSpoofer "$@"
 	echo "[$0] nothing to clean up"
 	echo "[$0] done!"
+	exit
+fi
+
+echo "[$0] are you sure you want to continue?"
+echo "[$0] this will do things like disable bluetooth and change your bluetooth MAC"
+echo "[$0] type \"YES\" to continue"
+echo -n "> "
+read IAmSureIWantToContinue
+if [ "$IAmSureIWantToContinue" != "YES" ]; then
+	echo "[$0] aborting!"
 	exit
 fi
 
