@@ -53,13 +53,13 @@ while [ ! $(pidof bluetoothd) ]; do
 	sleep 1
 done
 
+echo "[$0] turning off bluetooth power"
+bluetoothctl power off
+
 echo "[$0] grabbing current MAC address"
 currentMac="$(btmgmt info | grep 'addr' | awk '{ print $2 }' | sed '2,$d')"
 echo "$currentMac $(date)" >> resources/bluetoothMacHistory.txt
 echo "[$0] current MAC: $currentMac"
-
-echo "[$0] turning off bluetooth power"
-bluetoothctl power off
 
 #COMMON NINTENDO MAC PREFIXES
 #nintendoMacPrefix='98:B6:E9'
@@ -80,15 +80,16 @@ fi
 echo "$randomMac $(date)" >> resources/bluetoothMacHistory.txt
 sudo btmgmt public-addr "$randomMac"
 
-sleepThisManySecondsToLetThingsCatchUp=1
-echo "[$0] sleeping $sleepThisManySecondsToLetThingsCatchUp seconds to let things catch up as a hack..."
-for i in {1..$sleepThisManySecondsToLetThingsCatchUp}; do
-	echo "$i Mississippi..."
-	sleep 1
-done
+echo "[$0] sleeping 1 second to let things catch up..."
+sleep 1
 
 echo "[$0] running joyconSpoofer"
 sudo ./build/joyconSpoofer "$@"
+
+echo "[$0] sleeping 1 second to let things catch up..."
+sleep 1
+
+echo "[$0] cleaning up..."
 
 echo "[$0] killing bluetooth with no plugins instance"
 sudo killall bluetoothd
@@ -96,14 +97,20 @@ while [ $(pidof bluetoothd) ]; do
 	sleep 1
 done
 
+echo "[$0] starting regular bluetooth systemd service"
+sudo systemctl enable --now bluetooth
+while [ ! $(pidof bluetoothd) ]; do
+	sleep 1
+done
+
+echo "[$0] turning off bluetooth power"
+bluetoothctl power off
+
 echo "[$0] resetting bluetooth controller to previous MAC address: $currentMac"
 echo "$currentMac $(date)" >> resources/bluetoothMacHistory.txt
 sudo btmgmt public-addr "$currentMac"
 
-echo "[$0] starting regular bluetooth systemd service"
-sudo systemctl enable --now bluetooth
-
-echo "[$0] sleeping 1 second to make sure you don't relaunch script too fast and cause issues"
+echo "[$0] sleeping 1 second to let things catch up..."
 sleep 1
 
 echo "[$0] done!"
