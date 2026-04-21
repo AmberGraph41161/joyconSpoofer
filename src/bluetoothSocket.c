@@ -11,6 +11,8 @@
 #include <stdlib.h>
 #include <errno.h>
 
+#include "MessageQueue.hpp"
+
 //thank you "https://youtu.be/XXfdzwEsxFk?si=BZilPyadxkx_IYV_" for helping me start on sockets and what not, Tuesday, March 17, 2026, 08:40:33
 
 bdaddr_t getLocalMac()
@@ -32,7 +34,8 @@ struct L2capFileDescriptors acceptL2capSockets(int timeoutSeconds, int timeoutMi
 
 	if(l2capFDs.controlSocket < 0 || l2capFDs.interruptSocket < 0)
 	{
-		perror("failed to create controlSocket or interruptSocket");
+		queueMessage("failed to create controlSocket or interruptSocket");
+		queueMessage(strerror(errno));
 		l2capFDs.controlSocket = -1;
 		l2capFDs.interruptSocket = -1;
 		return l2capFDs;
@@ -76,7 +79,8 @@ struct L2capFileDescriptors acceptL2capSockets(int timeoutSeconds, int timeoutMi
 
 	if(bind(controlSocketListener, (struct sockaddr*)&controlSocketAddr, sizeof(controlSocketAddr)) < 0)
 	{
-		perror("failed to bind controlSocket");
+		queueMessage("failed to bind controlSocket");
+		queueMessage(strerror(errno));
 		close(controlSocketListener);
 		close(interruptSocketListener);
 		l2capFDs.controlSocket = -1;
@@ -86,7 +90,8 @@ struct L2capFileDescriptors acceptL2capSockets(int timeoutSeconds, int timeoutMi
 
 	if(bind(interruptSocketListener, (struct sockaddr*)&interruptSocketAddr, sizeof(interruptSocketAddr)) < 0)
 	{
-		perror("failed to bind interruptSocket");
+		queueMessage("failed to bind interruptSocket");
+		queueMessage(strerror(errno));
 		close(controlSocketListener);
 		close(interruptSocketListener);
 		l2capFDs.controlSocket = -1;
@@ -110,10 +115,12 @@ struct L2capFileDescriptors acceptL2capSockets(int timeoutSeconds, int timeoutMi
 		close(interruptSocketListener);
 		if(errno == EAGAIN || errno == EWOULDBLOCK)
 		{
-			perror("accept first FD timed-out");
+			queueMessage("accept first FD timed-out");
+			queueMessage(strerror(errno));
 		} else
 		{
-			perror("failed to accept first FD");
+			queueMessage("failed to accept first FD");
+			queueMessage(strerror(errno));
 		}
 		l2capFDs.controlSocket = -1;
 		l2capFDs.interruptSocket = -1;
@@ -129,10 +136,12 @@ struct L2capFileDescriptors acceptL2capSockets(int timeoutSeconds, int timeoutMi
 		close(firstFDAccepted);
 		if(errno == EAGAIN || errno == EWOULDBLOCK)
 		{
-			perror("accept second FD timed-out");
+			queueMessage("accept second FD timed-out");
+			queueMessage(strerror(errno));
 		} else
 		{
-			perror("failed to accept second FD");
+			queueMessage("failed to accept second FD");
+			queueMessage(strerror(errno));
 		}
 		l2capFDs.controlSocket = -1;
 		l2capFDs.interruptSocket = -1;
@@ -170,7 +179,8 @@ struct L2capFileDescriptors connectL2capSockets(int timeoutSeconds, int timeoutM
 
 	if(l2capFDs.controlSocket < 0 || l2capFDs.interruptSocket < 0)
 	{
-		perror("failed to create controlSocket or interruptSocket");
+		queueMessage("failed to create controlSocket or interruptSocket");
+		queueMessage(strerror(errno));
 		l2capFDs.controlSocket = -1;
 		l2capFDs.interruptSocket = -1;
 		return l2capFDs;
@@ -211,7 +221,8 @@ struct L2capFileDescriptors connectL2capSockets(int timeoutSeconds, int timeoutM
 		close(l2capFDs.interruptSocket);
 		l2capFDs.controlSocket = -1;
 		l2capFDs.interruptSocket = -1;
-		perror("failed to connect control socket to switch");
+		queueMessage("failed to connect control socket to switch");
+		queueMessage(strerror(errno));
 		return l2capFDs;
 	}
 	if(connect(l2capFDs.interruptSocket, (struct sockaddr*)&interruptSocketAddr, sizeof(interruptSocketAddr)) < 0)
@@ -220,7 +231,8 @@ struct L2capFileDescriptors connectL2capSockets(int timeoutSeconds, int timeoutM
 		close(l2capFDs.interruptSocket);
 		l2capFDs.controlSocket = -1;
 		l2capFDs.interruptSocket = -1;
-		perror("failed to connect interrupt socket to switch");
+		queueMessage("failed to connect interrupt socket to switch");
+		queueMessage(strerror(errno));
 		return l2capFDs;
 	}
 

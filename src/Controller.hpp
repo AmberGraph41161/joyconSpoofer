@@ -219,10 +219,10 @@ private:
 	bool connectToSwitch();
 	bool pairToSwitch();
 
-	char generateButtonStatusRight();
-	char generateButtonStatusShared();
-	char generateButtonStatusLeft();
-	char getRandomVibratorNibble();
+	char generateButtonStatusRight() const;
+	char generateButtonStatusShared() const;
+	char generateButtonStatusLeft() const;
+	char getRandomVibratorNibble() const;
 
 	StickHatData generateJoystickStickHatData(bool leftJoystick = true) const;
 

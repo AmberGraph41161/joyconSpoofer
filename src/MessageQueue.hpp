@@ -1,6 +1,7 @@
 #ifndef MESSAGEQUEUE_HPP
 #define MESSAGEQUEUE_HPP
 
+#ifdef __cplusplus
 #include <mutex>
 #include <queue>
 
@@ -22,5 +23,16 @@ private:
 	std::mutex messagesQueueMutex;
 	std::queue<std::string> messages;
 };
+#endif //__cplusplus
+
+//c wrapper definitions
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+	void queueMessage(const char* message);
+#ifdef __cplusplus
+}
+#endif
 
 #endif //MESSAGEQUEUE_HPP

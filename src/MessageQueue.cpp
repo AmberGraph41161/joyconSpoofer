@@ -41,3 +41,9 @@ std::optional<std::string> MessageQueue::getNextMessage()
 	messages.pop();
 	return std::optional<std::string>(front);
 }
+
+extern "C" void queueMessage(const char* message)
+{
+	MessageQueue& messageQueue = MessageQueue::getInstance();
+	messageQueue.queueMessage(message);
+}

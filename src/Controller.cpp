@@ -1894,7 +1894,7 @@ bool Controller::pairToSwitch()
 	return true;
 }
 
-char Controller::generateButtonStatusRight()
+char Controller::generateButtonStatusRight() const
 {
 	return Y
 	| (X << 1)
@@ -1906,7 +1906,7 @@ char Controller::generateButtonStatusRight()
 	| (ZR << 7);
 }
 
-char Controller::generateButtonStatusShared()
+char Controller::generateButtonStatusShared() const
 {
 	return Minus
 	| (Plus << 1)
@@ -1917,7 +1917,7 @@ char Controller::generateButtonStatusShared()
 	| (ChargingGrip << 6);
 }
 
-char Controller::generateButtonStatusLeft()
+char Controller::generateButtonStatusLeft() const
 {
 	return Down
 	| (Up << 1)
@@ -1929,7 +1929,7 @@ char Controller::generateButtonStatusLeft()
 	| (ZL << 7);
 }
 
-char Controller::getRandomVibratorNibble()
+char Controller::getRandomVibratorNibble() const
 {
 	std::random_device randomDevice;
 	std::mt19937 mt(randomDevice());

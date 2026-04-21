@@ -1303,6 +1303,13 @@ int main(int argc, char** argv)
 	delwin(messagesWindow);
 	endwin();
 
+	std::optional<std::string> nextMessage = messageQueue.getNextMessage();
+	while(nextMessage.has_value())
+	{
+		std::println("{}", nextMessage.value());
+		nextMessage = messageQueue.getNextMessage();
+	}
+
 	std::println("{} done.", printPrefix);
 	return 0;
 }
