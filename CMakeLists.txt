@@ -16,6 +16,7 @@ add_executable(
 	src/Controller.cpp
 	src/BluezDbus.cpp
 	src/MessageQueue.cpp
+	src/KeyboardInput.cpp
 )
 target_link_libraries(
 	${PROJECT_NAME} PRIVATE
@@ -23,4 +24,6 @@ target_link_libraries(
 	bluetooth
 	SDL3
 	ncursesw
+	input
+	udev
 )

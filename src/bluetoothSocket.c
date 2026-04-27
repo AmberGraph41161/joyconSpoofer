@@ -126,7 +126,7 @@ struct L2capFileDescriptors acceptL2capSockets(int timeoutSeconds, int timeoutMi
 		l2capFDs.interruptSocket = -1;
 		return l2capFDs;
 	}
-	printf("accepted first FD\n");
+	queueMessage("accepted first FD\n");
 
 	int secondFDAccepted = accept(interruptSocketListener, NULL, NULL);
 	if(secondFDAccepted < 0)
@@ -147,7 +147,7 @@ struct L2capFileDescriptors acceptL2capSockets(int timeoutSeconds, int timeoutMi
 		l2capFDs.interruptSocket = -1;
 		return l2capFDs;
 	}
-	printf("accepted second FD\n");
+	queueMessage("accepted second FD\n");
 
 	struct sockaddr_l2 firstFDAddr;
 	socklen_t firstFDAddrLength = sizeof(firstFDAddr);
@@ -163,7 +163,7 @@ struct L2capFileDescriptors acceptL2capSockets(int timeoutSeconds, int timeoutMi
 		l2capFDs.controlSocket = secondFDAccepted;
 		l2capFDs.interruptSocket = firstFDAccepted;
 	}
-	printf("done accepting sockets\n");
+	queueMessage("done accepting sockets\n");
 	return l2capFDs;
 }
 
@@ -195,7 +195,7 @@ struct L2capFileDescriptors connectL2capSockets(int timeoutSeconds, int timeoutM
 	bdaddr_t targetMac;
 	if(str2ba(switchAddress, &targetMac) < 0)
 	{
-		printf("invalid MAC address provided");
+		queueMessage("invalid MAC address provided");
 		l2capFDs.controlSocket = -1;
 		l2capFDs.interruptSocket = -1;
 		return l2capFDs;

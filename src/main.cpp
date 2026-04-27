@@ -48,8 +48,6 @@
 #define rightGripColorPairBId 16
 #define playerLightColorPairId 17
 
-#define controllerAsciiArtHeight 11
-
 std::wstring generatePlayerLightsAsciiArt(unsigned char playerLight)
 {
 	static bool flashStatus = false;
@@ -1190,30 +1188,54 @@ int main(int argc, char** argv)
 				}
 			} else
 			{
-				if(input == 'y' && quitButtonPressed)
+				if(input == '`' && controllerPtr != nullptr)
 				{
-					shouldRun = false;
-				} else if(input == 'q')
-				{
-					quitButtonPressed = true;
-				} else
-				{
-					quitButtonPressed = false;
+					bool enableKeyboardControls = !controllerPtr->isKeyboardEnabled();
+					controllerPtr->setKeyboardEnabled(enableKeyboardControls);
+					messageQueue.queueMessage(std::format("{} keyboard controls {}", printPrefix, enableKeyboardControls ? "enabled" : "disabled"));
+					wclear(mainWindow);
 				}
 
-				if(input == 'R')
+				if
+				(
+					controllerPtr == nullptr ||
+					(controllerPtr != nullptr && !controllerPtr->isKeyboardEnabled())
+				)
 				{
-					controllerPtr.reset();
-					wclear(mainWindow);
-				} else if(input == 'C')
+					if(input == 'y' && quitButtonPressed)
+					{
+						shouldRun = false;
+					} else if(input == 'q')
+					{
+						quitButtonPressed = true;
+					} else
+					{
+						quitButtonPressed = false;
+					}
+
+					if(input == 'R')
+					{
+						controllerPtr.reset();
+						wclear(mainWindow);
+					} else if(input == 'C')
+					{
+						colorChangeMenu = true;
+						prevBodyColor = bodyColor;
+						prevButtonsColor = buttonsColor;
+						prevLeftGripColor = leftGripColor;
+						prevRightGripColor = rightGripColor;
+						forcePrintNextFrame = true;
+						forceClearNextFrame = true;
+					}
+
+				}
+
+				if(controllerPtr != nullptr && controllerPtr->isKeyboardEnabled())
 				{
-					colorChangeMenu = true;
-					prevBodyColor = bodyColor;
-					prevButtonsColor = buttonsColor;
-					prevLeftGripColor = leftGripColor;
-					prevRightGripColor = rightGripColor;
-					forcePrintNextFrame = true;
-					forceClearNextFrame = true;
+					wattron(mainWindow, A_REVERSE);
+					mvwprintw(mainWindow, printYCoord, 0, "ncurses input disabled until keyboard controls disabled");
+					wattroff(mainWindow, A_REVERSE);
+					++printYCoord;
 				}
 
 				if(quitButtonPressed)
@@ -1225,6 +1247,7 @@ int main(int argc, char** argv)
 				}
 				mvwprintw(mainWindow, ++printYCoord, 0, "press 'R' to swap controllerType");
 				mvwprintw(mainWindow, ++printYCoord, 0, "press 'C' to change controller colors");
+				mvwprintw(mainWindow, ++printYCoord, 0, "press '`' to toggle keyboard controls");
 
 				if(controllerPtr == nullptr)
 				{
@@ -1286,6 +1309,7 @@ int main(int argc, char** argv)
 					mvwprintw(mainWindow, ++printYCoord, 0, "isConnected: %s", controllerPtr->isConnected() ? "true " : "false");
 					mvwprintw(mainWindow, ++printYCoord, 0, "isPairing: %s", controllerPtr->isPairing() ? "true " : "false");
 					mvwprintw(mainWindow, ++printYCoord, 0, "isPaired: %s", controllerPtr->isPaired() ? "true " : "false");
+					mvwprintw(mainWindow, ++printYCoord, 0, "isKeyboardEnabled: %s", controllerPtr->isKeyboardEnabled() ? "true " : "false");
 				}
 			}
 			wrefresh(mainWindow);

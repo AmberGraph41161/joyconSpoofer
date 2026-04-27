@@ -16,6 +16,7 @@
 #include <sys/poll.h>
 
 #include "BluezDbus.hpp"
+#include "KeyboardInput.hpp"
 #include "bluetoothSocket.h"
 
 enum class HID_Header
@@ -169,14 +170,14 @@ Controller::Controller(ControllerType controllerType)
 
 	threadsShouldRun = true;
 	communicationThread = std::thread(&Controller::communicationLoop, this);
-	SDL3ControllerThread = std::thread(&Controller::SDL3ControllerLoop, this);
+	controllerAndKeyboardInputThread = std::thread(&Controller::controllerAndKeyboardInputLoop, this);
 }
 
 Controller::~Controller()
 {
 	threadsShouldRun = false;
 	communicationThread.join();
-	SDL3ControllerThread.join();
+	controllerAndKeyboardInputThread.join();
 	closeL2capFDsIfOpen();
 	if(controllerType == ControllerType::ProController)
 	{
@@ -215,6 +216,7 @@ void Controller::communicationLoop()
 				(controllerType == ControllerType::RightJoycon && X)
 			)
 			{
+				reconnectionAttempts = 0;
 				connectToSwitch();
 			}
 		}
@@ -263,20 +265,20 @@ void Controller::communicationLoop()
 				messageQueue.queueMessage(std::format("{} attempting reconnection...", printPrefix));
 				while(reconnectionAttempts < reconnectionAttemptsMax && threadsShouldRun)
 				{
+					++reconnectionAttempts;
 					messageQueue.queueMessage(std::format("{} reconnection attempt: {}", printPrefix, reconnectionAttempts));
 					if(connectToSwitch())
 					{
 						messageQueue.queueMessage(std::format("{} reconnection attempts successful!", printPrefix));
 						break;
 					}
-					std::this_thread::sleep_for(std::chrono::milliseconds(700));
-					++reconnectionAttempts;
+					std::this_thread::sleep_for(std::chrono::milliseconds(500));
 				}
 				if(reconnectionAttempts >= reconnectionAttemptsMax)
 				{
 					messageQueue.queueMessage(std::format("{} failed reconnection after {} attempts", printPrefix, reconnectionAttempts));
-					reconnectionAttempts = 0;
 					closeL2capFDsIfOpen();
+					connected = false;
 				}
 			}
 
@@ -997,13 +999,13 @@ void Controller::communicationLoop()
 	}
 }
 
-void Controller::SDL3ControllerLoop()
+void Controller::controllerAndKeyboardInputLoop()
 {
-	const std::string printPrefix = "[SDL3ControllerLoop]";
+	const std::string printPrefix = "[controllerAndKeyboardInputLoop]";
 
 	if(!SDL_Init(SDL_INIT_GAMEPAD))
 	{
-		messageQueue.queueMessage(std::format("{} failed to initialize SDL", printPrefix));
+		messageQueue.queueMessage(std::format("{} failed to initialize SDL: {}", printPrefix, SDL_GetError()));
 		SDL_Quit();
 		return;
 	}
@@ -1049,7 +1051,6 @@ void Controller::SDL3ControllerLoop()
 				{
 					switch(event.gbutton.button)
 					{
-						//SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN
 						case SDL_GAMEPAD_BUTTON_EAST:
 						{
 							if(controllerType == ControllerType::ProController)
@@ -1437,7 +1438,6 @@ void Controller::SDL3ControllerLoop()
 				{
 					switch(event.gaxis.axis)
 					{
-						//SDL_GAMEPAD_AXIS_INVALID
 						case SDL_GAMEPAD_AXIS_LEFTX:
 						{
 							if(abs(event.gaxis.value) > joystickDeadZone)
@@ -1504,10 +1504,297 @@ void Controller::SDL3ControllerLoop()
 							}
 							break;
 						}
-						//SDL_GAMEPAD_AXIS_COUNT
 					}
 					break;
 				}
+			}
+
+		}
+
+		if(keyboardEnabled)
+		{
+			KeyboardInput& keyboardInput = KeyboardInput::getInstance();
+			if(keyboardInput.getKeyState(KeyboardInputKey::W))
+			{
+				if
+				(
+					controllerType == ControllerType::ProController &&
+					(
+						keyboardInput.getKeyState(KeyboardInputKey::LEFTSHIFT) ||
+						keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
+					)
+				)
+				{
+					Up = true;
+				} else
+				{
+					leftJoystickY = std::numeric_limits<int16_t>::min();
+				}
+			} else
+			{
+				Up = false;
+				leftJoystickY = 0;
+			}
+			if(keyboardInput.getKeyState(KeyboardInputKey::S))
+			{
+				if
+				(
+					controllerType == ControllerType::ProController &&
+					(
+						keyboardInput.getKeyState(KeyboardInputKey::LEFTSHIFT) ||
+						keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
+					)
+				)
+				{
+					Down = true;
+				} else
+				{
+					leftJoystickY = std::numeric_limits<int16_t>::max();
+				}
+			} else
+			{
+				Down = false;
+				if(!keyboardInput.getKeyState(KeyboardInputKey::W))
+				{
+					leftJoystickY = 0;
+				}
+			}
+			if(keyboardInput.getKeyState(KeyboardInputKey::A))
+			{
+				if
+				(
+					controllerType == ControllerType::ProController &&
+					(
+						keyboardInput.getKeyState(KeyboardInputKey::LEFTSHIFT) ||
+						keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
+					)
+				)
+				{
+					Left = true;
+				} else
+				{
+					leftJoystickX = std::numeric_limits<int16_t>::min();
+				}
+			} else
+			{
+				Left = false;
+				leftJoystickX = 0;
+			}
+			if(keyboardInput.getKeyState(KeyboardInputKey::D))
+			{
+				if
+				(
+					controllerType == ControllerType::ProController &&
+					(
+						keyboardInput.getKeyState(KeyboardInputKey::LEFTSHIFT) ||
+						keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
+					)
+				)
+				{
+					Right = true;
+				} else
+				{
+					leftJoystickX = std::numeric_limits<int16_t>::max();
+				}
+			} else
+			{
+				Right = false;
+				if(!keyboardInput.getKeyState(KeyboardInputKey::A))
+				{
+					leftJoystickX = 0;
+				}
+			}
+
+			if(controllerType == ControllerType::ProController)
+			{
+				if(keyboardInput.getKeyState(KeyboardInputKey::I))
+				{
+					rightJoystickY = std::numeric_limits<int16_t>::min();
+				} else
+				{
+					rightJoystickY = 0;
+				}
+				if(keyboardInput.getKeyState(KeyboardInputKey::K))
+				{
+					rightJoystickY = std::numeric_limits<int16_t>::max();
+				} else if(!keyboardInput.getKeyState(KeyboardInputKey::I))
+				{
+					rightJoystickY = 0;
+				}
+				if(keyboardInput.getKeyState(KeyboardInputKey::J))
+				{
+					rightJoystickX = std::numeric_limits<int16_t>::min();
+				} else
+				{
+					rightJoystickX = 0;
+				}
+				if(keyboardInput.getKeyState(KeyboardInputKey::L))
+				{
+					rightJoystickX = std::numeric_limits<int16_t>::max();
+				} else if(!keyboardInput.getKeyState(KeyboardInputKey::J))
+				{
+					rightJoystickX = 0;
+				}
+			}
+
+			if(keyboardInput.getKeyState(KeyboardInputKey::Q))
+			{
+				if(controllerType == ControllerType::ProController)
+				{
+					if
+					(
+						keyboardInput.getKeyState(KeyboardInputKey::LEFTSHIFT) ||
+						keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
+					)
+					{
+						ZL = true;
+					} else
+					{
+						L = true;
+					}
+				} else if(controllerType == ControllerType::LeftJoycon)
+				{
+					LeftSL = true;
+				} else
+				{
+					RightSL = true;
+				}
+			} else
+			{
+				L = false;
+				ZL = false;
+				LeftSL = false;
+				RightSL = false;
+			}
+
+			if(keyboardInput.getKeyState(KeyboardInputKey::E))
+			{
+				if(controllerType == ControllerType::ProController)
+				{
+					if
+					(
+						keyboardInput.getKeyState(KeyboardInputKey::LEFTSHIFT) ||
+						keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
+					)
+					{
+						ZR = true;
+					} else
+					{
+						R = true;
+					}
+				} else if(controllerType == ControllerType::LeftJoycon)
+				{
+					LeftSR = true;
+				} else
+				{
+					RightSR = true;
+				}
+			} else
+			{
+				R = false;
+				ZR = false;
+				LeftSR = false;
+				RightSR = false;
+			}
+
+			bool east = keyboardInput.getKeyState(KeyboardInputKey::APOSTROPHE);
+			if(controllerType == ControllerType::ProController)
+			{
+				A = east;
+			} else if (controllerType == ControllerType::LeftJoycon)
+			{
+				Down = east;
+			} else
+			{
+				X = east;
+			}
+
+			bool south = keyboardInput.getKeyState(KeyboardInputKey::SEMICOLON);
+			if(controllerType == ControllerType::ProController)
+			{
+				B = south;
+			} else if(controllerType == ControllerType::LeftJoycon)
+			{
+				Left = south;
+			} else
+			{
+				A = south;
+			}
+
+			bool north = keyboardInput.getKeyState(KeyboardInputKey::LEFTBRACE);
+			if(controllerType == ControllerType::ProController)
+			{
+				X = north;
+			} else if(controllerType == ControllerType::LeftJoycon)
+			{
+				Right = north;
+			} else
+			{
+				Y = north;
+			}
+
+			bool west = keyboardInput.getKeyState(KeyboardInputKey::P);
+			if(controllerType == ControllerType::ProController)
+			{
+				Y = west;
+			} else if(controllerType == ControllerType::LeftJoycon)
+			{
+				Up = west;
+			} else
+			{
+				B = west;
+			}
+
+			if
+			(
+				keyboardInput.getKeyState(KeyboardInputKey::MINUS) &&
+				(
+					controllerType == ControllerType::ProController ||
+					controllerType == ControllerType::LeftJoycon
+				)
+			)
+			{
+				if
+				(
+					keyboardInput.getKeyState(KeyboardInputKey::LEFTSHIFT) ||
+					keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
+				)
+				{
+					Capture = true;
+				} else
+				{
+					Minus = true;
+				}
+			} else
+			{
+				Capture = false;
+				Minus = false;
+			}
+
+			if
+			(
+				keyboardInput.getKeyState(KeyboardInputKey::EQUAL) &&
+				(
+					controllerType == ControllerType::ProController ||
+					controllerType == ControllerType::RightJoycon
+				)
+			)
+			{
+				if
+				(
+					keyboardInput.getKeyState(KeyboardInputKey::LEFTSHIFT) ||
+					keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
+				)
+				{
+					Home = true;
+				} else
+				{
+					Plus = true;
+				}
+			} else
+			{
+				Home = false;
+				Plus = false;
 			}
 		}
 	}
@@ -1725,6 +2012,16 @@ bool Controller::sticksUpdated() const
 		return true;
 	}
 	return false;
+}
+
+bool Controller::isKeyboardEnabled() const
+{
+	return keyboardEnabled;
+}
+
+void Controller::setKeyboardEnabled(bool enabled)
+{
+	keyboardEnabled = enabled;
 }
 
 Color Controller::getBodyColor() const

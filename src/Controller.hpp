@@ -138,6 +138,9 @@ public:
 	bool buttonsUpdated() const;
 	bool sticksUpdated() const;
 
+	bool isKeyboardEnabled() const;
+	void setKeyboardEnabled(bool enabled);
+
 	Color getBodyColor() const;
 	Color getButtonsColor() const;
 	Color getLeftGripColor() const;
@@ -156,7 +159,7 @@ private:
 	unsigned char playerLightBitField = 0;
 	std::unique_ptr<BluezDbus> bluezDbus;
 
-	const int reconnectionAttemptsMax = 4;
+	const int reconnectionAttemptsMax = 5;
 	int reconnectionAttempts = 0;
 	std::atomic<bool> connecting = false;
 	std::atomic<bool> connected = false;
@@ -211,6 +214,8 @@ private:
 	std::atomic<bool> L = false;
 	std::atomic<bool> ZL = false;
 
+	std::atomic<bool> keyboardEnabled = false;
+
 	Color bodyColor{0xFF, 0xFF, 0xFF};
 	Color buttonsColor{0xFF, 0x00, 0x00};
 	Color leftGripColor{0x00, 0xFF, 0x00};
@@ -227,11 +232,11 @@ private:
 	StickHatData generateJoystickStickHatData(bool leftJoystick = true) const;
 
 	void communicationLoop();
-	void SDL3ControllerLoop();
+	void controllerAndKeyboardInputLoop();
 
 	std::atomic<bool> threadsShouldRun;
 	std::thread communicationThread;
-	std::thread SDL3ControllerThread;
+	std::thread controllerAndKeyboardInputThread;
 
 	void closeL2capFDsIfOpen();
 	const int l2capTimeoutSeconds = 10;
