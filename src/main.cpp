@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include <unistd.h>
 #include <cursesw.h>
 #include <curses.h>
 
@@ -793,42 +794,20 @@ int main(int argc, char** argv)
 				mvwprintw(mainWindow, ++printYCoord, 0, "[↑/↓][k/j] to increase/decrease selected value by 1");
 				mvwprintw(mainWindow, ++printYCoord, 0, "[K/J]      to increase/decrease selected value by 5");
 
-				const int colorChangeMenuCursorMax = 11;
-				const int colorChangeMenuCursorMin = 0;
+				const int colorChangeMenuCursorMaxExclusive = 12;
 				static int colorChangeMenuCursor = 0;
 				if(input == 'h' || input == KEY_LEFT)
 				{
-					if(colorChangeMenuCursor == colorChangeMenuCursorMin)
-					{
-						colorChangeMenuCursor = colorChangeMenuCursorMax;
-					} else
-					{
-						--colorChangeMenuCursor;
-					}
+					colorChangeMenuCursor = (colorChangeMenuCursor - 1 + colorChangeMenuCursorMaxExclusive) % colorChangeMenuCursorMaxExclusive;
 				} else if(input == 'l' || input == KEY_RIGHT)
 				{
-					if(colorChangeMenuCursor == colorChangeMenuCursorMax)
-					{
-						colorChangeMenuCursor = colorChangeMenuCursorMin;
-					} else
-					{
-						++colorChangeMenuCursor;
-					}
+					colorChangeMenuCursor = (colorChangeMenuCursor + 1 + colorChangeMenuCursorMaxExclusive) % colorChangeMenuCursorMaxExclusive;
 				} else if(input == 'H')
 				{
-					//potentially buggy jumping? idk. Sunday, April 19, 2026, 13:24:53
-					colorChangeMenuCursor -= 3;
-					if(colorChangeMenuCursor < colorChangeMenuCursorMin)
-					{
-						colorChangeMenuCursor += colorChangeMenuCursorMax + 1;
-					}
+					colorChangeMenuCursor = (colorChangeMenuCursor - 3 + colorChangeMenuCursorMaxExclusive) % colorChangeMenuCursorMaxExclusive;
 				} else if(input == 'L')
 				{
-					colorChangeMenuCursor += 3;
-					if(colorChangeMenuCursor > colorChangeMenuCursorMax)
-					{
-						colorChangeMenuCursor -= colorChangeMenuCursorMax + 1;
-					}
+					colorChangeMenuCursor = (colorChangeMenuCursor + 3 + colorChangeMenuCursorMaxExclusive) % colorChangeMenuCursorMaxExclusive;
 				}
 
 				bool up = false;
@@ -1109,32 +1088,18 @@ int main(int argc, char** argv)
 					}
 				}
 
-				static unsigned int filesCursor = 0;
+				static size_t filesCursor = 0;
 				if(files.empty())
 				{
 					filesCursor = 0;
 				} else
 				{
-					if(filesCursor >= files.size())
-					{
-						filesCursor = files.size() - 1;
-					}
 					if(input == 'i')
 					{
-						filesCursor += 1;
-						if(filesCursor >= files.size())
-						{
-							filesCursor = 0;
-						}
+						filesCursor = (filesCursor + files.size() + 1) % files.size();
 					} else if(input == 'u')
 					{
-						if(filesCursor == 0)
-						{
-							filesCursor = files.size() - 1;
-						} else
-						{
-							filesCursor -= 1;
-						}
+						filesCursor = (filesCursor + files.size() - 1) % files.size();
 					}
 				}
 
