@@ -495,6 +495,10 @@ bool loadColorsFromFile(const std::filesystem::path& path, Color& bodyColor, Col
 				badStringToColor = true;
 				thingsWentSmoothly = false;
 			}
+		} else
+		{
+			badStringToColor = true;
+			thingsWentSmoothly = false;
 		}
 
 		if(badStringToColor)
@@ -774,14 +778,14 @@ int main(int argc, char** argv)
 					showAreYouSure = false;
 				}
 
-				if(quitButtonPressed && showAreYouSure)
+				if(quitButtonPressed)
 				{
 					mvwprintw(mainWindow, printYCoord, 0, "quit color change menu? 'y' to continue, else abort");
 				} else
 				{
 					mvwprintw(mainWindow, printYCoord, 0, "press 'q' to quit color change menu                ");
 				}
-				if(saveButtonPressed && showAreYouSure)
+				if(saveButtonPressed)
 				{
 					mvwprintw(mainWindow, ++printYCoord, 0, "save current colors to file? 'y' to continue, else abort");
 				} else
@@ -1073,7 +1077,6 @@ int main(int argc, char** argv)
 				mvwprintw(mainWindow, ++printYCoord, 0, "[Enter] to load saved color profile");
 				++printYCoord;
 
-				//kinda inefficient? fix later idk. Sunday, April 19, 2026, 18:12:58
 				std::vector<std::filesystem::path> files;
 				if(std::filesystem::exists(colorsDirectory))
 				{
