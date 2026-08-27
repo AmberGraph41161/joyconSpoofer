@@ -3,6 +3,18 @@
 >  
 > really an emulator, but "spoofer" is more fun to say :)
 
+## Some Screenshots
+**Left Joycon**
+![leftJoycon](md/leftJoycon.jpg)
+**Right Joycon**
+![rightJoycon](md/rightJoycon.jpg)
+**Pro Controller**
+![proController](md/proController.jpg)
+**Pro Controller Grip Colors**
+![changedControllerColors](md/changedControllerColors.jpg)
+**Color Change Menu**
+![colorsMenu](md/colorsMenu.jpg)
+
 # Why?
 > "I want to use my xbox controller to play on my switch"
 
