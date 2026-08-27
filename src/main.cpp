@@ -243,7 +243,7 @@ int printControllerAsciiArt(const Controller& controller, WINDOW* window, unsign
 			L"",
 			L""
 			*/
-			std::format(L""),
+			std::format(L"                                            "),
 			std::format(L"                   {}", generatePlayerLightsAsciiArt(controller.getPlayerLightBitField())),
 			std::format(L"         {}               {}", bs.LeftSL ? L"⎽⎽⎽⎽⎽⎽" : L"╭────╮", bs.LeftSR ? L"⎽⎽⎽⎽⎽⎽" : L"╭────╮"),
 			std::format(L"┌────────╯ SL ╰───────────────╯ SR ╰────────┐"),
@@ -282,7 +282,7 @@ int printControllerAsciiArt(const Controller& controller, WINDOW* window, unsign
 			L"",
 			L""
 			*/
-			std::format(L""),
+			std::format(L"                                            "),
 			std::format(L"                   {}", generatePlayerLightsAsciiArt(controller.getPlayerLightBitField())),
 			std::format(L"         {}               {}", bs.RightSL ? L"⎽⎽⎽⎽⎽⎽" : L"╭────╮", bs.RightSR ? L"⎽⎽⎽⎽⎽⎽" : L"╭────╮"),
 			std::format(L"┌────────╯ SL ╰───────────────╯ SR ╰────────┐"),
