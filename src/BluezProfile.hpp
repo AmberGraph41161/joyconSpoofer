@@ -19,18 +19,18 @@ public:
 	std::string getControllerUUID();
 
 private:
-	const std::string printPrefix = "[BluezProfile]";
-	const std::string HIDServiceUUID = "00001000-0000-1000-8000-00805f9b34fb";
-	MessageQueue& messageQueue = MessageQueue::getInstance();
+	const std::string printPrefix_ = "[BluezProfile]";
+	const std::string HIDServiceUUID_ = "00001000-0000-1000-8000-00805f9b34fb";
+	MessageQueue& messageQueue_ = MessageQueue::getInstance();
 
-	std::string name;
-	std::unique_ptr<sdbus::IObject> bluezProfile;
-	sdbus::InterfaceName bluezProfileInterfaceName{"org.bluez.Profile1"};
-	sdbus::ObjectPath bluezProfileObjectPath{"/org/bluez/joyconSpooferProfile"};
-	std::map<std::string, sdbus::Variant> options =
+	std::string name_;
+	std::unique_ptr<sdbus::IObject> bluezProfile_;
+	sdbus::InterfaceName bluezProfileInterfaceName_{"org.bluez.Profile1"};
+	sdbus::ObjectPath bluezProfileObjectPath_{"/org/bluez/joyconSpooferProfile"};
+	std::map<std::string, sdbus::Variant> options_ =
 	{
-		{ "Name", sdbus::Variant{name} },
-		{ "Service", sdbus::Variant{HIDServiceUUID} },
+		{ "Name", sdbus::Variant{name_} },
+		{ "Service", sdbus::Variant{HIDServiceUUID_} },
 		{ "Role", sdbus::Variant{"server"} },
 		{ "RequireAuthentication", sdbus::Variant{false} },
 		{ "RequireAuthorization", sdbus::Variant{false} },

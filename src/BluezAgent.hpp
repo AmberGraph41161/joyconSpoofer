@@ -14,12 +14,12 @@ public:
 	std::string getCapability();
 
 private:
-	const std::string printPrefix = "[BluezAgent]";
-	MessageQueue& messageQueue = MessageQueue::getInstance();
+	const std::string printPrefix_ = "[BluezAgent]";
+	MessageQueue& messageQueue_ = MessageQueue::getInstance();
 
-	std::unique_ptr<sdbus::IObject> bluezAgent;
-	sdbus::InterfaceName bluezAgentInterfaceName{"org.bluez.Agent1"};
-	sdbus::ObjectPath bluezAgentObjectPath{"/org/bluez/joyconSpooferAgent"};
+	std::unique_ptr<sdbus::IObject> bluezAgent_;
+	sdbus::InterfaceName bluezAgentInterfaceName_{"org.bluez.Agent1"};
+	sdbus::ObjectPath bluezAgentObjectPath_{"/org/bluez/joyconSpooferAgent"};
 };
 
 #endif //BLUEZAGENT_HPP

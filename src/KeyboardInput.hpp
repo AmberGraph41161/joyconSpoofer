@@ -26,11 +26,11 @@ private:
 	~KeyboardInput();
 
 private:
-	std::string printPrefix = "[KeyboardInput]";
-	MessageQueue& messageQueue = MessageQueue::getInstance();
+	std::string printPrefix_ = "[KeyboardInput]";
+	MessageQueue& messageQueue_ = MessageQueue::getInstance();
 
-	udev* udevContext;
-	libinput* libinputContext;
+	udev* udevContext_;
+	libinput* libinputContext_;
 	const libinput_interface libinputInterface =
 	{
 		.open_restricted = [](const char* path, int flags, void* data) -> int
@@ -49,12 +49,12 @@ private:
 		}
 	};
 
-	std::mutex keyStatesMutex;
-	std::unordered_map<KeyboardInputKey, bool> keyStates;
+	std::mutex keyStatesMutex_;
+	std::unordered_map<KeyboardInputKey, bool> keyStates_;
 
-	std::atomic<bool> threadShouldRun = true;
+	std::atomic<bool> threadShouldRun_ = true;
 	void keyboardInputListenerLoop();
-	std::thread keyboardInputListenerThread;
+	std::thread keyboardInputListenerThread_;
 };
 
 //as of Thursday, April 23, 2026, 11:42:09

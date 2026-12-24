@@ -19,9 +19,9 @@ public:
 	std::optional<std::string> getNextMessage();
 
 private:
-	const size_t globMessageThreshold = 10;
-	std::mutex messagesQueueMutex;
-	std::queue<std::string> messages;
+	const size_t globMessageThreshold_ = 10;
+	std::mutex messagesQueueMutex_;
+	std::queue<std::string> messages_;
 };
 #endif //__cplusplus
 

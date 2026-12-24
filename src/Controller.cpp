@@ -105,35 +105,35 @@ enum class SpiFlashReadMemoryAddress
 };
 
 Controller::Controller(ControllerType controllerType)
-	: controllerType(controllerType)
+	: controllerType_(controllerType)
 {
 	if(controllerType == ControllerType::ProController)
 	{
-		bluezDbus = std::make_unique<BluezDbus>("Pro Controller");
+		bluezDbus_ = std::make_unique<BluezDbus>("Pro Controller");
 	} else if(controllerType == ControllerType::LeftJoycon)
 	{
-		bluezDbus = std::make_unique<BluezDbus>("Joy-Con (L)");
+		bluezDbus_ = std::make_unique<BluezDbus>("Joy-Con (L)");
 	} else
 	{
-		bluezDbus = std::make_unique<BluezDbus>("Joy-Con (R)");
+		bluezDbus_ = std::make_unique<BluezDbus>("Joy-Con (R)");
 	}
 
 	//important! Tuesday, April 14, 2026, 22:22:29
-	l2capFDs.controlSocket = -1;
-	l2capFDs.interruptSocket = -1;
+	l2capFDs_.controlSocket = -1;
+	l2capFDs_.interruptSocket = -1;
 
 	std::fstream read;
-	read.open(bluezDbus->getSavedPairedSwitchMacFilePath(), std::fstream::in);
+	read.open(bluezDbus_->getSavedPairedSwitchMacFilePath(), std::fstream::in);
 	if(read.fail())
 	{
-		messageQueue.queueMessage(std::format("{} no previously paired switch MAC found", printPrefix));
+		messageQueue_.queueMessage(std::format("{} no previously paired switch MAC found", printPrefix));
 	} else
 	{
 		std::string getlineString;
 		std::getline(read, getlineString);
 		if(getlineString.empty())
 		{
-			messageQueue.queueMessage(std::format("{} {} seems to be empty?", printPrefix, bluezDbus->getSavedPairedSwitchMacFilePath()));
+			messageQueue_.queueMessage(std::format("{} {} seems to be empty?", printPrefix, bluezDbus_->getSavedPairedSwitchMacFilePath()));
 		} else if
 		(
 			//yes I know this is gross. Tuesday, March 24, 2026, 19:13:48
@@ -156,38 +156,38 @@ Controller::Controller(ControllerType controllerType)
 			(std::isalpha(getlineString[16]) || std::isdigit(getlineString[16]))
 		)
 		{
-			pairedSwitchMac = getlineString;
-			paired = true;
-			messageQueue.queueMessage(std::format("{} found previously pairedSwitchMac {}", printPrefix, pairedSwitchMac));
+			pairedSwitchMac_ = getlineString;
+			paired_ = true;
+			messageQueue_.queueMessage(std::format("{} found previously pairedSwitchMac {}", printPrefix, pairedSwitchMac_));
 		} else
 		{
-			messageQueue.queueMessage(std::format("{} invalid MAC address read: {}", printPrefix, getlineString));
+			messageQueue_.queueMessage(std::format("{} invalid MAC address read: {}", printPrefix, getlineString));
 		}
 	}
 
-	xboxButtonHeldDownStart = std::chrono::high_resolution_clock::now();
-	xboxButtonHeldDownStop = xboxButtonHeldDownStart;
+	xboxButtonHeldDownStart_ = std::chrono::high_resolution_clock::now();
+	xboxButtonHeldDownStop_ = xboxButtonHeldDownStart_;
 
-	threadsShouldRun = true;
-	communicationThread = std::thread(&Controller::communicationLoop, this);
-	controllerAndKeyboardInputThread = std::thread(&Controller::controllerAndKeyboardInputLoop, this);
+	threadsShouldRun_ = true;
+	communicationThread_ = std::thread(&Controller::communicationLoop, this);
+	controllerAndKeyboardInputThread_ = std::thread(&Controller::controllerAndKeyboardInputLoop, this);
 }
 
 Controller::~Controller()
 {
-	threadsShouldRun = false;
-	communicationThread.join();
-	controllerAndKeyboardInputThread.join();
+	threadsShouldRun_ = false;
+	communicationThread_.join();
+	controllerAndKeyboardInputThread_.join();
 	closeL2capFDsIfOpen();
-	if(controllerType == ControllerType::ProController)
+	if(controllerType_ == ControllerType::ProController)
 	{
-		messageQueue.queueMessage(std::format("{} ProController Destroyed!", printPrefix));
-	} else if(controllerType == ControllerType::LeftJoycon)
+		messageQueue_.queueMessage(std::format("{} ProController Destroyed!", printPrefix));
+	} else if(controllerType_ == ControllerType::LeftJoycon)
 	{
-		messageQueue.queueMessage(std::format("{} LeftJoycon Destroyed!", printPrefix));
+		messageQueue_.queueMessage(std::format("{} LeftJoycon Destroyed!", printPrefix));
 	} else
 	{
-		messageQueue.queueMessage(std::format("{} RightJoycon Destroyed!", printPrefix));
+		messageQueue_.queueMessage(std::format("{} RightJoycon Destroyed!", printPrefix));
 	}
 }
 
@@ -199,31 +199,31 @@ void Controller::communicationLoop()
 	char vibratorByte = getRandomVibratorNibble();
 
 	unsigned char overflowClockTicks = 0;
-	while(threadsShouldRun)
+	while(threadsShouldRun_)
 	{
 		std::chrono::time_point<std::chrono::high_resolution_clock> overflowClockStart = std::chrono::high_resolution_clock::now();
-		std::chrono::time_point<std::chrono::high_resolution_clock> shouldSendMessageAtTimePoint = overflowClockStart + HzCurrentCommunicationRate.load();
+		std::chrono::time_point<std::chrono::high_resolution_clock> shouldSendMessageAtTimePoint = overflowClockStart + HzCurrentCommunicationRate_.load();
 
-		if(PairButton)
+		if(PairButton_)
 		{
 			pairToSwitch();
-		} else if(!connected && !connecting && paired && !pairing)
+		} else if(!connected_ && !connecting_ && paired_ && !pairing_)
 		{
 			if
 			(
-				(controllerType == ControllerType::ProController && A) ||
-				(controllerType == ControllerType::LeftJoycon && Down) ||
-				(controllerType == ControllerType::RightJoycon && X)
+				(controllerType_ == ControllerType::ProController && A_) ||
+				(controllerType_ == ControllerType::LeftJoycon && Down_) ||
+				(controllerType_ == ControllerType::RightJoycon && X_)
 			)
 			{
-				reconnectionAttempts = 0;
+				reconnectionAttempts_ = 0;
 				connectToSwitch();
 			}
 		}
 
-		if(!connected)
+		if(!connected_)
 		{
-			std::this_thread::sleep_for(Hz15InMicroseconds);
+			std::this_thread::sleep_for(Hz15InMicroseconds_);
 		} else
 		{
 			char interruptSocketReadBuf[64];
@@ -234,9 +234,9 @@ void Controller::communicationLoop()
 			pollfd pollFDs[2];
 			int nPollFDs = 2;
 			int pollTimeoutMilliseconds = 0;
-			pollFDs[0].fd = l2capFDs.interruptSocket;
+			pollFDs[0].fd = l2capFDs_.interruptSocket;
 			pollFDs[0].events = POLLIN;
-			pollFDs[1].fd = l2capFDs.controlSocket;
+			pollFDs[1].fd = l2capFDs_.controlSocket;
 			pollFDs[1].events = POLLIN;
 
 			int interruptSocketConnectionReadRet = -1;
@@ -248,37 +248,37 @@ void Controller::communicationLoop()
 			{
 				if(pollFDs[0].revents & POLLIN)
 				{
-					interruptSocketConnectionReadRet = read(l2capFDs.interruptSocket, interruptSocketReadBuf, sizeof(interruptSocketReadBuf));
+					interruptSocketConnectionReadRet = read(l2capFDs_.interruptSocket, interruptSocketReadBuf, sizeof(interruptSocketReadBuf));
 				}
 				if(pollFDs[1].revents & POLLIN)
 				{
-					controlSocketConnectionReadRet = read(l2capFDs.controlSocket, controlSocketReadBuf, sizeof(controlSocketReadBuf));
+					controlSocketConnectionReadRet = read(l2capFDs_.controlSocket, controlSocketReadBuf, sizeof(controlSocketReadBuf));
 				}
 			}
 
 			if(interruptSocketConnectionReadRet == 0 || controlSocketConnectionReadRet == 0)
 			{
-				messageQueue.queueMessage(std::format("{} EOF reached! closing l2cap sockets", printPrefix));
+				messageQueue_.queueMessage(std::format("{} EOF reached! closing l2cap sockets", printPrefix));
 				closeL2capFDsIfOpen();
-				connected = false;
+				connected_ = false;
 
-				messageQueue.queueMessage(std::format("{} attempting reconnection...", printPrefix));
-				while(reconnectionAttempts < reconnectionAttemptsMax && threadsShouldRun)
+				messageQueue_.queueMessage(std::format("{} attempting reconnection...", printPrefix));
+				while(reconnectionAttempts_ < reconnectionAttemptsMax_ && threadsShouldRun_)
 				{
-					++reconnectionAttempts;
-					messageQueue.queueMessage(std::format("{} reconnection attempt: {}", printPrefix, reconnectionAttempts));
+					++reconnectionAttempts_;
+					messageQueue_.queueMessage(std::format("{} reconnection attempt: {}", printPrefix, reconnectionAttempts_));
 					if(connectToSwitch())
 					{
-						messageQueue.queueMessage(std::format("{} reconnection attempts successful!", printPrefix));
+						messageQueue_.queueMessage(std::format("{} reconnection attempts successful!", printPrefix));
 						break;
 					}
 					std::this_thread::sleep_for(std::chrono::milliseconds(500));
 				}
-				if(reconnectionAttempts >= reconnectionAttemptsMax)
+				if(reconnectionAttempts_ >= reconnectionAttemptsMax_)
 				{
-					messageQueue.queueMessage(std::format("{} failed reconnection after {} attempts", printPrefix, reconnectionAttempts));
+					messageQueue_.queueMessage(std::format("{} failed reconnection after {} attempts", printPrefix, reconnectionAttempts_));
 					closeL2capFDsIfOpen();
-					connected = false;
+					connected_ = false;
 				}
 			}
 
@@ -300,7 +300,7 @@ void Controller::communicationLoop()
 						{
 							case Subcommand::GetOnlyControllerState:
 							{
-								messageQueue.queueMessage(std::format("Subcommand::GetOnlyControllerState"));
+								messageQueue_.queueMessage(std::format("Subcommand::GetOnlyControllerState"));
 								subcommandReplyBuf[0] = 0x80;
 								subcommandReplyBuf[1] = 0x00;
 								subcommandReplyBuf[2] = 0x03;
@@ -308,20 +308,20 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::BluetoothManualPairing:
 							{
-								messageQueue.queueMessage(std::format("Subcommand::BluetoothManualPairing"));
+								messageQueue_.queueMessage(std::format("Subcommand::BluetoothManualPairing"));
 								//char pairRequestType = interruptSocketReadBuf[2];
 								//char receivedSubcommand = interruptSocketReadBuf[11];
 								break;
 							}
 							case Subcommand::RequestDeviceInfo:
 							{
-								messageQueue.queueMessage(std::format("Subcommand::RequestDeviceInfo"));
-								HzCurrentCommunicationRate = Hz15InMicroseconds;
+								messageQueue_.queueMessage(std::format("Subcommand::RequestDeviceInfo"));
+								HzCurrentCommunicationRate_ = Hz15InMicroseconds_;
 								subcommandReplyBuf[0] = 0x82;
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								subcommandReplyBuf[2] = 0x03; //firmware version
 								subcommandReplyBuf[3] = 0x89; //0x8B; //firmware version
-								subcommandReplyBuf[4] = (char)controllerType;
+								subcommandReplyBuf[4] = (char)controllerType_;
 								subcommandReplyBuf[5] = 0x02; //"Seems to be always 0x02"
 
 								//big endian order
@@ -338,9 +338,9 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::SetInputReportMode:
 							{
-								messageQueue.queueMessage(std::format("Subcommand::SetInputReportMode"));
-								inputReportMode = (InputReportMode)interruptSocketReadBuf[12];
-								if(inputReportMode == InputReportMode::StandardFullMode)
+								messageQueue_.queueMessage(std::format("Subcommand::SetInputReportMode"));
+								inputReportMode_ = (InputReportMode)interruptSocketReadBuf[12];
+								if(inputReportMode_ == InputReportMode::StandardFullMode)
 								{
 									/* overloads switch on 'change grip/order menu', so switch communication rate after reconnection? Friday, April 10, 2026, 13:11:04
 									if(controllerType == ControllerType::ProController)
@@ -351,10 +351,10 @@ void Controller::communicationLoop()
 										HzCurrentCommunicationRate = Hz60InMicroseconds;
 									}
 									*/
-									HzCurrentCommunicationRate = Hz60InMicroseconds;
-								} else if(inputReportMode == InputReportMode::Simple_HID_Mode)
+									HzCurrentCommunicationRate_ = Hz60InMicroseconds_;
+								} else if(inputReportMode_ == InputReportMode::Simple_HID_Mode)
 								{
-									HzCurrentCommunicationRate = Hz15InMicroseconds;
+									HzCurrentCommunicationRate_ = Hz15InMicroseconds_;
 								}
 								subcommandReplyBuf[0] = 0x80; //ack
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
@@ -362,7 +362,7 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::TriggerButtonsElapsedTime:
 							{
-								messageQueue.queueMessage(std::format("Subcommand::TriggerButtonsElapsedTime"));
+								messageQueue_.queueMessage(std::format("Subcommand::TriggerButtonsElapsedTime"));
 								subcommandReplyBuf[0] = 0x83; //ack
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
@@ -381,7 +381,7 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::SetShipmentLowPowerState:
 							{
-								messageQueue.queueMessage(std::format("Subcommand::SetShipmentLowPowerState"));
+								messageQueue_.queueMessage(std::format("Subcommand::SetShipmentLowPowerState"));
 								//"takes a moment to reply"
 								//sleep as hack maybe?
 								//Saturday, April 04, 2026, 21:09:39
@@ -394,15 +394,15 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::SpiFlashRead:
 							{
-								messageQueue.queueMessage(std::format("Subcommand::SpiFlashRead"));
+								messageQueue_.queueMessage(std::format("Subcommand::SpiFlashRead"));
 								uint32_t bigEndianSpiFlashReadMemoryAddress = 0;
 								bigEndianSpiFlashReadMemoryAddress |= interruptSocketReadBuf[12];
 								bigEndianSpiFlashReadMemoryAddress |= ((uint32_t)interruptSocketReadBuf[13] << 8);
 								bigEndianSpiFlashReadMemoryAddress |= ((uint32_t)interruptSocketReadBuf[14] << 16);
 								bigEndianSpiFlashReadMemoryAddress |= ((uint32_t)interruptSocketReadBuf[15] << 24);
 								unsigned char lengthOfSpiFlashRead = interruptSocketReadBuf[16]; //max value of 0x1D
-								messageQueue.queueMessage(std::format("bigEndianSpiFlashReadMemoryAddress: {}", bigEndianSpiFlashReadMemoryAddress));
-								messageQueue.queueMessage(std::format("lengthOfSpiFlashRead: {}", lengthOfSpiFlashRead));
+								messageQueue_.queueMessage(std::format("bigEndianSpiFlashReadMemoryAddress: {}", bigEndianSpiFlashReadMemoryAddress));
+								messageQueue_.queueMessage(std::format("lengthOfSpiFlashRead: {}", lengthOfSpiFlashRead));
 
 								subcommandReplyBuf[0] = 0x90; //ack
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
@@ -441,26 +441,26 @@ void Controller::communicationLoop()
 								} else if(bigEndianSpiFlashReadMemoryAddress == (uint32_t)SpiFlashReadMemoryAddress::Colors)
 								{
 									//body color RGB
-									subcommandReplyBuf[7] = bodyColor.r;
-									subcommandReplyBuf[8] = bodyColor.g;
-									subcommandReplyBuf[9] = bodyColor.b;
+									subcommandReplyBuf[7] = bodyColor_.r;
+									subcommandReplyBuf[8] = bodyColor_.g;
+									subcommandReplyBuf[9] = bodyColor_.b;
 
 									//buttons color RGB
-									subcommandReplyBuf[10] = buttonsColor.r;
-									subcommandReplyBuf[11] = buttonsColor.g;
-									subcommandReplyBuf[12] = buttonsColor.b;
+									subcommandReplyBuf[10] = buttonsColor_.r;
+									subcommandReplyBuf[11] = buttonsColor_.g;
+									subcommandReplyBuf[12] = buttonsColor_.b;
 
-									if(controllerType == ControllerType::ProController)
+									if(controllerType_ == ControllerType::ProController)
 									{
 										//left grip color RGB
-										subcommandReplyBuf[13] = leftGripColor.r;
-										subcommandReplyBuf[14] = leftGripColor.g;
-										subcommandReplyBuf[15] = leftGripColor.b;
+										subcommandReplyBuf[13] = leftGripColor_.r;
+										subcommandReplyBuf[14] = leftGripColor_.g;
+										subcommandReplyBuf[15] = leftGripColor_.b;
 
 										//right grip color RGB
-										subcommandReplyBuf[16] = rightGripColor.r;
-										subcommandReplyBuf[17] = rightGripColor.g;
-										subcommandReplyBuf[18] = rightGripColor.b;
+										subcommandReplyBuf[16] = rightGripColor_.r;
+										subcommandReplyBuf[17] = rightGripColor_.g;
+										subcommandReplyBuf[18] = rightGripColor_.b;
 									} else
 									{
 										//default joycon RGB color
@@ -481,7 +481,7 @@ void Controller::communicationLoop()
 								)
 								{
 									//factory sensor and stick device parameters
-									if(controllerType == ControllerType::ProController)
+									if(controllerType_ == ControllerType::ProController)
 									{
 										subcommandReplyBuf[7] = 0x50;
 										subcommandReplyBuf[8] = 0xFD;
@@ -495,7 +495,7 @@ void Controller::communicationLoop()
 										subcommandReplyBuf[8] = 0x01;
 										subcommandReplyBuf[9] = 0x00;
 										subcommandReplyBuf[10] = 0x00;
-										if(controllerType == ControllerType::LeftJoycon)
+										if(controllerType_ == ControllerType::LeftJoycon)
 										{
 											subcommandReplyBuf[11] = 0xF1;
 											subcommandReplyBuf[12] = 0x0F;
@@ -512,7 +512,7 @@ void Controller::communicationLoop()
 									subcommandReplyBuf[15] = 0x61;
 
 									//stick params, dead zone/range ratio
-									subcommandReplyBuf[16] = controllerType == ControllerType::ProController ? 0x96 : 0xAE;
+									subcommandReplyBuf[16] = controllerType_ == ControllerType::ProController ? 0x96 : 0xAE;
 									subcommandReplyBuf[17] = 0x30;
 									subcommandReplyBuf[18] = 0xF3;
 
@@ -548,7 +548,7 @@ void Controller::communicationLoop()
 									//factory analog stick calibration
 
 									//left stick
-									if(controllerType != ControllerType::RightJoycon)
+									if(controllerType_ != ControllerType::RightJoycon)
 									{
 										subcommandReplyBuf[7] = 0xBA;
 										subcommandReplyBuf[8] = 0xF5;
@@ -568,7 +568,7 @@ void Controller::communicationLoop()
 									}
 
 									//right stick calibration
-									if(controllerType != ControllerType::LeftJoycon)
+									if(controllerType_ != ControllerType::LeftJoycon)
 									{
 										subcommandReplyBuf[16] = 0x16;
 										subcommandReplyBuf[17] = 0xD8;
@@ -591,14 +591,14 @@ void Controller::communicationLoop()
 									subcommandReplyBuf[25] = 0xFF;
 
 									//body colors
-									subcommandReplyBuf[26] = bodyColor.r;
-									subcommandReplyBuf[27] = bodyColor.g;
-									subcommandReplyBuf[28] = bodyColor.b;
+									subcommandReplyBuf[26] = bodyColor_.r;
+									subcommandReplyBuf[27] = bodyColor_.g;
+									subcommandReplyBuf[28] = bodyColor_.b;
 
 									//buttons color RGB
-									subcommandReplyBuf[29] = buttonsColor.r;
-									subcommandReplyBuf[30] = buttonsColor.g;
-									subcommandReplyBuf[31] = buttonsColor.b;
+									subcommandReplyBuf[29] = buttonsColor_.r;
+									subcommandReplyBuf[30] = buttonsColor_.g;
+									subcommandReplyBuf[31] = buttonsColor_.b;
 								} else if(bigEndianSpiFlashReadMemoryAddress == (uint32_t)SpiFlashReadMemoryAddress::FactoryConfigurationAndCalibration2)
 								{
 									//Acceleration origin position
@@ -651,7 +651,7 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::Set_NFC_IR_MCU_Configuration:
 							{
-								messageQueue.queueMessage(std::format("Subcommand::Set_NFC_IR_MCU_Configuration"));
+								messageQueue_.queueMessage(std::format("Subcommand::Set_NFC_IR_MCU_Configuration"));
 								subcommandReplyBuf[0] = 0xA0; //ack
 								subcommandReplyBuf[1] = 0x20;
 
@@ -670,7 +670,7 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::Set_NFC_IR_MCU_State:
 							{
-								messageQueue.queueMessage(std::format("Subcommand::Set_NFC_IR_MCU_State"));
+								messageQueue_.queueMessage(std::format("Subcommand::Set_NFC_IR_MCU_State"));
 								break;
 							}
 							case Subcommand::SetUknownData:
@@ -699,8 +699,8 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::SetPlayerLights:
 							{
-								messageQueue.queueMessage(std::format("Subcommand::SetPlayerLights"));
-								playerLightBitField = interruptSocketReadBuf[12];
+								messageQueue_.queueMessage(std::format("Subcommand::SetPlayerLights"));
+								playerLightBitField_ = interruptSocketReadBuf[12];
 								subcommandReplyBuf[0] = 0x80; //ack
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
@@ -709,7 +709,7 @@ void Controller::communicationLoop()
 							{
 								subcommandReplyBuf[0] = 0xB0;
 								subcommandReplyBuf[1] = 0x31;
-								subcommandReplyBuf[2] = playerLightBitField;
+								subcommandReplyBuf[2] = playerLightBitField_;
 								break;
 							}
 							case Subcommand::SetHomeLight:
@@ -718,7 +718,7 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::EnableIMU:
 							{
-								messageQueue.queueMessage(std::format("Subcommand::EnableIMU"));
+								messageQueue_.queueMessage(std::format("Subcommand::EnableIMU"));
 								subcommandReplyBuf[0] = 0x80; //ack
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
@@ -737,7 +737,7 @@ void Controller::communicationLoop()
 							}
 							case Subcommand::EnableVibration:
 							{
-								messageQueue.queueMessage(std::format("Subcommand::EnableVibration"));
+								messageQueue_.queueMessage(std::format("Subcommand::EnableVibration"));
 								subcommandReplyBuf[0] = 0x80; //ack
 								subcommandReplyBuf[1] = (char)receivedSubcommand;
 								break;
@@ -768,7 +768,7 @@ void Controller::communicationLoop()
 					break;
 					case OutputReport::RumbleOnly:
 					{
-						messageQueue.queueMessage(std::format("OutputReport::RumbleOnly"));
+						messageQueue_.queueMessage(std::format("OutputReport::RumbleOnly"));
 						//noop
 						//don't respond?
 						break;
@@ -786,14 +786,14 @@ void Controller::communicationLoop()
 			inputReportBuf[0] = (char)HID_Header::InputReport;
 			if
 			(
-				inputReportMode == InputReportMode::StandardFullMode ||
+				inputReportMode_ == InputReportMode::StandardFullMode ||
 				subcommandReceivedThisFrame
 			)
 			{
 				inputReportBuf[1] = (char)InputReport::Standard;
 				inputReportBuf[2] = (char)overflowClockTicks;
 				inputReportBuf[3] = (char)((int)BatteryLevel::Full << 4);
-				if(controllerType == ControllerType::ProController)
+				if(controllerType_ == ControllerType::ProController)
 				{
 					inputReportBuf[3] |= 0x00;
 				} else
@@ -823,14 +823,14 @@ void Controller::communicationLoop()
 				//left analog stick data
 				double leftJoystickXRatio;
 				double leftJoystickYRatio;
-				if(controllerType == ControllerType::ProController)
+				if(controllerType_ == ControllerType::ProController)
 				{
-					leftJoystickXRatio = ((double)leftJoystickX / std::numeric_limits<int16_t>::max());
-					leftJoystickYRatio = -1 * (double)leftJoystickY / std::numeric_limits<int16_t>::max(); //??? joycon inverts already inverted y axis...? Friday, April 10, 2026, 00:51:30
-				} else if(controllerType == ControllerType::LeftJoycon)
+					leftJoystickXRatio = ((double)leftJoystickX_ / std::numeric_limits<int16_t>::max());
+					leftJoystickYRatio = -1 * (double)leftJoystickY_ / std::numeric_limits<int16_t>::max(); //??? joycon inverts already inverted y axis...? Friday, April 10, 2026, 00:51:30
+				} else if(controllerType_ == ControllerType::LeftJoycon)
 				{
-					leftJoystickXRatio = -1 * (double)leftJoystickY / std::numeric_limits<int16_t>::max();
-					leftJoystickYRatio = -1 * ((double)leftJoystickX / std::numeric_limits<int16_t>::max());
+					leftJoystickXRatio = -1 * (double)leftJoystickY_ / std::numeric_limits<int16_t>::max();
+					leftJoystickYRatio = -1 * ((double)leftJoystickX_ / std::numeric_limits<int16_t>::max());
 				} else
 				{
 					//disable spoofed joycon's left joystick if is RightJoycon
@@ -862,16 +862,16 @@ void Controller::communicationLoop()
 				//right analog stick data
 				double rightJoystickXRatio;
 				double rightJoystickYRatio;
-				if(controllerType == ControllerType::ProController)
+				if(controllerType_ == ControllerType::ProController)
 				{
-					rightJoystickXRatio = ((double)rightJoystickX / std::numeric_limits<int16_t>::max());
-					rightJoystickYRatio = -1 * (double)rightJoystickY / std::numeric_limits<int16_t>::max();
-				} else if(controllerType == ControllerType::RightJoycon)
+					rightJoystickXRatio = ((double)rightJoystickX_ / std::numeric_limits<int16_t>::max());
+					rightJoystickYRatio = -1 * (double)rightJoystickY_ / std::numeric_limits<int16_t>::max();
+				} else if(controllerType_ == ControllerType::RightJoycon)
 				{
 					//use xbox controller's left joystick, and translate to RightJoycon's right joystick,
 					//since using xbox controller's right joystick for movement is annoying and doesn't really make sense
-					rightJoystickXRatio = (double)leftJoystickY / std::numeric_limits<int16_t>::max();
-					rightJoystickYRatio = ((double)leftJoystickX / std::numeric_limits<int16_t>::max());
+					rightJoystickXRatio = (double)leftJoystickY_ / std::numeric_limits<int16_t>::max();
+					rightJoystickYRatio = ((double)leftJoystickX_ / std::numeric_limits<int16_t>::max());
 				} else
 				{
 					//disable spoofed joycon's right joystick if is LeftJoycon
@@ -909,44 +909,44 @@ void Controller::communicationLoop()
 						inputReportBuf[14 + x] = subcommandReplyBuf[x];
 					}
 				}
-			} else if(inputReportMode == InputReportMode::Simple_HID_Mode)
+			} else if(inputReportMode_ == InputReportMode::Simple_HID_Mode)
 			{
 				inputReportBuf[1] = (char)InputReport::NormalController;
 
 				//button status
-				if(controllerType == ControllerType::LeftJoycon)
+				if(controllerType_ == ControllerType::LeftJoycon)
 				{
-					inputReportBuf[2] = Down
-						| (Right << 1)
-						| (Left << 2)
-						| (Up << 3)
-						| (LeftSL << 4)
-						| (LeftSR << 5);
-				} else if(controllerType == ControllerType::RightJoycon)
+					inputReportBuf[2] = Down_
+						| (Right_ << 1)
+						| (Left_ << 2)
+						| (Up_ << 3)
+						| (LeftSL_ << 4)
+						| (LeftSR_ << 5);
+				} else if(controllerType_ == ControllerType::RightJoycon)
 				{
-					inputReportBuf[2] = Down
-						| (Right << 1)
-						| (Left << 2)
-						| (Up << 3)
-						| (RightSL << 4)
-						| (RightSR << 5);
+					inputReportBuf[2] = Down_
+						| (Right_ << 1)
+						| (Left_ << 2)
+						| (Up_ << 3)
+						| (RightSL_ << 4)
+						| (RightSR_ << 5);
 				} else
 				{
-					inputReportBuf[2] = Down
-						| (Right << 1)
-						| (Left << 2)
-						| (Up << 3)
-						| (LeftSL << 4) | (LeftSR << 5)
-						| (RightSL << 4) | (RightSR << 5);
+					inputReportBuf[2] = Down_
+						| (Right_ << 1)
+						| (Left_ << 2)
+						| (Up_ << 3)
+						| (LeftSL_ << 4) | (LeftSR_ << 5)
+						| (RightSL_ << 4) | (RightSR_ << 5);
 				}
-				inputReportBuf[3] = Minus
-					| (Plus << 1)
-					| (LStick << 2)
-					| (RStick << 3)
-					| (Home << 4)
-					| (Capture << 5)
-					| (L << 6) | (R << 6)
-					| (ZL << 7) | (ZR << 7);
+				inputReportBuf[3] = Minus_
+					| (Plus_ << 1)
+					| (LStick_ << 2)
+					| (RStick_ << 3)
+					| (Home_ << 4)
+					| (Capture_ << 5)
+					| (L_ << 6) | (R_ << 6)
+					| (ZL_ << 7) | (ZR_ << 7);
 
 				inputReportBuf[4] = (char)generateJoystickStickHatData();
 
@@ -961,16 +961,16 @@ void Controller::communicationLoop()
 				inputReportBuf[12] = 0x80;
 
 				//left analog stick data
-				uint16_t leftJoystickXInJoyconFormat = leftJoystickX + std::numeric_limits<int16_t>::max();
-				uint16_t leftJoystickYInJoyconFormat = leftJoystickY + std::numeric_limits<int16_t>::max();
+				uint16_t leftJoystickXInJoyconFormat = leftJoystickX_ + std::numeric_limits<int16_t>::max();
+				uint16_t leftJoystickYInJoyconFormat = leftJoystickY_ + std::numeric_limits<int16_t>::max();
 				inputReportBuf[13] = (char)leftJoystickXInJoyconFormat;
 				inputReportBuf[14] = (char)(leftJoystickXInJoyconFormat >> 8);
 				inputReportBuf[15] = (char)leftJoystickYInJoyconFormat;
 				inputReportBuf[16] = (char)(leftJoystickYInJoyconFormat >> 8);
 
 				//right analog stick data
-				uint16_t rightJoystickXInJoyconFormat = rightJoystickX + std::numeric_limits<int16_t>::max();
-				uint16_t rightJoystickYInJoyconFormat = rightJoystickY + std::numeric_limits<int16_t>::max();
+				uint16_t rightJoystickXInJoyconFormat = rightJoystickX_ + std::numeric_limits<int16_t>::max();
+				uint16_t rightJoystickYInJoyconFormat = rightJoystickY_ + std::numeric_limits<int16_t>::max();
 				inputReportBuf[17] = (char)rightJoystickXInJoyconFormat;
 				inputReportBuf[18] = (char)(rightJoystickXInJoyconFormat >> 8);
 				inputReportBuf[19] = (char)rightJoystickYInJoyconFormat;
@@ -979,16 +979,16 @@ void Controller::communicationLoop()
 
 			if
 			(
-				inputReportMode == InputReportMode::StandardFullMode ||
+				inputReportMode_ == InputReportMode::StandardFullMode ||
 				subcommandReceivedThisFrame ||
 				(
-					inputReportMode == InputReportMode::Simple_HID_Mode &&
+					inputReportMode_ == InputReportMode::Simple_HID_Mode &&
 					buttonsUpdated()
 				)
 			)
 			{
 				std::this_thread::sleep_until(shouldSendMessageAtTimePoint);
-				write(l2capFDs.interruptSocket, inputReportBuf, sizeof(inputReportBuf));
+				write(l2capFDs_.interruptSocket, inputReportBuf, sizeof(inputReportBuf));
 			} else
 			{
 				std::this_thread::sleep_until(shouldSendMessageAtTimePoint);
@@ -996,7 +996,7 @@ void Controller::communicationLoop()
 		}
 
 		std::chrono::time_point<std::chrono::high_resolution_clock> overflowClockEnd = std::chrono::high_resolution_clock::now();
-		overflowClockTicks += std::chrono::duration_cast<std::chrono::microseconds>(overflowClockEnd - overflowClockStart) / joyconTimerTickRateMicroseconds;
+		overflowClockTicks += std::chrono::duration_cast<std::chrono::microseconds>(overflowClockEnd - overflowClockStart) / joyconTimerTickRateMicroseconds_;
 	}
 }
 
@@ -1006,18 +1006,18 @@ void Controller::controllerAndKeyboardInputLoop()
 
 	if(!SDL_Init(SDL_INIT_GAMEPAD))
 	{
-		messageQueue.queueMessage(std::format("{} failed to initialize SDL: {}", printPrefix, SDL_GetError()));
+		messageQueue_.queueMessage(std::format("{} failed to initialize SDL: {}", printPrefix, SDL_GetError()));
 		SDL_Quit();
 		return;
 	}
 
 	if(!SDL_HasGamepad())
 	{
-		messageQueue.queueMessage(std::format("{} no controller connected", printPrefix));
-		messageQueue.queueMessage(std::format("{} waiting for controller to be plugged in...", printPrefix));
+		messageQueue_.queueMessage(std::format("{} no controller connected", printPrefix));
+		messageQueue_.queueMessage(std::format("{} waiting for controller to be plugged in...", printPrefix));
 	}
 	SDL_Gamepad* gamepad = NULL;
-	while(threadsShouldRun)
+	while(threadsShouldRun_)
 	{
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 
@@ -1033,17 +1033,17 @@ void Controller::controllerAndKeyboardInputLoop()
 					if(gamepadIDs[0] != 0)
 					{
 						gamepad = SDL_OpenGamepad(gamepadIDs[0]);
-						messageQueue.queueMessage(std::format("{} controller connected: {}", printPrefix, SDL_GetGamepadName(gamepad)));
+						messageQueue_.queueMessage(std::format("{} controller connected: {}", printPrefix, SDL_GetGamepadName(gamepad)));
 					} else
 					{
-						messageQueue.queueMessage(std::format("{} failed to open controller", printPrefix));
+						messageQueue_.queueMessage(std::format("{} failed to open controller", printPrefix));
 					}
 					SDL_free(gamepadIDs);
 					break;
 				}
 				case SDL_EVENT_GAMEPAD_REMOVED:
 				{
-					messageQueue.queueMessage(std::format("{} controller disconnected: {}", printPrefix, SDL_GetGamepadName(gamepad)));
+					messageQueue_.queueMessage(std::format("{} controller disconnected: {}", printPrefix, SDL_GetGamepadName(gamepad)));
 					SDL_CloseGamepad(gamepad);
 					break;
 				}
@@ -1054,190 +1054,190 @@ void Controller::controllerAndKeyboardInputLoop()
 					{
 						case SDL_GAMEPAD_BUTTON_EAST:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								A = true;
-							} else if (controllerType == ControllerType::LeftJoycon)
+								A_ = true;
+							} else if (controllerType_ == ControllerType::LeftJoycon)
 							{
 								//don't forget that joycons are sideways
-								Down = true;
+								Down_ = true;
 							} else
 							{
-								X = true;
+								X_ = true;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_SOUTH:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								B = true;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								B_ = true;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Left = true;
+								Left_ = true;
 							} else
 							{
-								A = true;
+								A_ = true;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_NORTH:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								X = true;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								X_ = true;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Right = true;
+								Right_ = true;
 							} else
 							{
-								Y = true;
+								Y_ = true;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_WEST:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								Y = true;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								Y_ = true;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Up = true;
+								Up_ = true;
 							} else
 							{
-								B = true;
+								B_ = true;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								L = true;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								L_ = true;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								LeftSL = true;
+								LeftSL_ = true;
 							} else
 							{
-								RightSL = true;
+								RightSL_ = true;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								R = true;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								R_ = true;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								LeftSR = true;
+								LeftSR_ = true;
 							} else
 							{
-								RightSR = true;
+								RightSR_ = true;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								Right = true;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								Right_ = true;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Down = true;
+								Down_ = true;
 							} else
 							{
-								X = true;
+								X_ = true;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								Down = true;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								Down_ = true;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Left = true;
+								Left_ = true;
 							} else
 							{
-								A = true;
+								A_ = true;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_DPAD_UP:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								Up = true;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								Up_ = true;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Right = true;
+								Right_ = true;
 							} else
 							{
-								X = true;
+								X_ = true;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								Left = true;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								Left_ = true;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Up = true;
+								Up_ = true;
 							} else
 							{
-								B = true;
+								B_ = true;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_LEFT_STICK:
-							LStick = true;
+							LStick_ = true;
 						break;
 						case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
-							RStick = true;
+							RStick_ = true;
 						break;
 						case SDL_GAMEPAD_BUTTON_BACK:
 						{
 							//GameSir G7 SE, double square button on left of xbox button, treat as joycon capture button
-							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
+							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture_)
 							{
-								Minus = true;
-								Capture = false;
+								Minus_ = true;
+								Capture_ = false;
 							} else
 							{
-								Capture = true;
-								Minus = false;
+								Capture_ = true;
+								Minus_ = false;
 							}
 							break;
 						}
 						//GameSir G7 SE, xbox button
 						case SDL_GAMEPAD_BUTTON_GUIDE:
 						{
-							xboxButtonHeldDownStart = std::chrono::high_resolution_clock::now();
-							xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = !xboxButtonToggleShowPlusMinusOtherwiseHomeCapture;
-							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
+							xboxButtonHeldDownStart_ = std::chrono::high_resolution_clock::now();
+							xboxButtonToggleShowPlusMinusOtherwiseHomeCapture_ = !xboxButtonToggleShowPlusMinusOtherwiseHomeCapture_;
+							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture_)
 							{
-								messageQueue.queueMessage(std::format("plus, minus, toggled on"));
+								messageQueue_.queueMessage(std::format("plus, minus, toggled on"));
 							} else
 							{
-								messageQueue.queueMessage(std::format("home, capture, toggled on"));
+								messageQueue_.queueMessage(std::format("home, capture, toggled on"));
 							}
 							break;
 						}
 						//GameSir G7 SE, triple line hamburger button, on right of xbox button, treat as joycon home button
 						case SDL_GAMEPAD_BUTTON_START:
 						{
-							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
+							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture_)
 							{
-								Plus = true;
-								Home = false;
+								Plus_ = true;
+								Home_ = false;
 							} else
 							{
-								Home = true;
-								Plus = false;
+								Home_ = true;
+								Plus_ = false;
 							}
 							break;
 						}
@@ -1253,181 +1253,181 @@ void Controller::controllerAndKeyboardInputLoop()
 					{
 						case SDL_GAMEPAD_BUTTON_EAST:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								A = false;
-							} else if (controllerType == ControllerType::LeftJoycon)
+								A_ = false;
+							} else if (controllerType_ == ControllerType::LeftJoycon)
 							{
-								Down = false;
+								Down_ = false;
 							} else
 							{
-								X = false;
+								X_ = false;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_SOUTH:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								B = false;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								B_ = false;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Left = false;
+								Left_ = false;
 							} else
 							{
-								A = false;
+								A_ = false;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_NORTH:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								X = false;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								X_ = false;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Right = false;
+								Right_ = false;
 							} else
 							{
-								Y = false;
+								Y_ = false;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_WEST:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								Y = false;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								Y_ = false;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Up = false;
+								Up_ = false;
 							} else
 							{
-								B = false;
+								B_ = false;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								L = false;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								L_ = false;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								LeftSL = false;
+								LeftSL_ = false;
 							} else
 							{
-								RightSL = false;
+								RightSL_ = false;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								R = false;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								R_ = false;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								LeftSR = false;
+								LeftSR_ = false;
 							} else
 							{
-								RightSR = false;
+								RightSR_ = false;
 							}
 							break;
 						}
 						break;
 						case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								Right = false;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								Right_ = false;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Down = false;
+								Down_ = false;
 							} else
 							{
-								X = false;
+								X_ = false;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								Down = false;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								Down_ = false;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Left = false;
+								Left_ = false;
 							} else
 							{
-								A = false;
+								A_ = false;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_DPAD_UP:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								Up = false;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								Up_ = false;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Right = false;
+								Right_ = false;
 							} else
 							{
-								X = false;
+								X_ = false;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
 						{
-							if(controllerType == ControllerType::ProController)
+							if(controllerType_ == ControllerType::ProController)
 							{
-								Left = false;
-							} else if(controllerType == ControllerType::LeftJoycon)
+								Left_ = false;
+							} else if(controllerType_ == ControllerType::LeftJoycon)
 							{
-								Up = false;
+								Up_ = false;
 							} else
 							{
-								B = false;
+								B_ = false;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_LEFT_STICK:
-							LStick = false;
+							LStick_ = false;
 						break;
 						case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
-							RStick = false;
+							RStick_ = false;
 						break;
 						case SDL_GAMEPAD_BUTTON_BACK:
 						{
-							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
+							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture_)
 							{
-								Minus = false;
+								Minus_ = false;
 							} else
 							{
-								Capture = false;
+								Capture_ = false;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_GUIDE:
 						{
-							xboxButtonHeldDownStop = std::chrono::high_resolution_clock::now();
-							std::chrono::duration<double> xboxButtonHeldDownDuration = xboxButtonHeldDownStop - xboxButtonHeldDownStart;
+							xboxButtonHeldDownStop_ = std::chrono::high_resolution_clock::now();
+							std::chrono::duration<double> xboxButtonHeldDownDuration = xboxButtonHeldDownStop_ - xboxButtonHeldDownStart_;
 							if(xboxButtonHeldDownDuration >= std::chrono::seconds(1))
 							{
-								messageQueue.queueMessage(std::format("PairButton pressed"));
-								PairButton = true;
+								messageQueue_.queueMessage(std::format("PairButton pressed"));
+								PairButton_ = true;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_BUTTON_START:
 						{
-							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture)
+							if(xboxButtonToggleShowPlusMinusOtherwiseHomeCapture_)
 							{
-								Plus = false;
+								Plus_ = false;
 							} else
 							{
-								Home = false;
+								Home_ = false;
 							}
 							break;
 						}
@@ -1441,67 +1441,67 @@ void Controller::controllerAndKeyboardInputLoop()
 					{
 						case SDL_GAMEPAD_AXIS_LEFTX:
 						{
-							if(abs(event.gaxis.value) > joystickDeadZone)
+							if(abs(event.gaxis.value) > joystickDeadZone_)
 							{
-								leftJoystickX = event.gaxis.value;
+								leftJoystickX_ = event.gaxis.value;
 							} else
 							{
-								leftJoystickX = 0;
+								leftJoystickX_ = 0;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_AXIS_LEFTY:
 						{
-							if(abs(event.gaxis.value) > joystickDeadZone)
+							if(abs(event.gaxis.value) > joystickDeadZone_)
 							{
-								leftJoystickY = event.gaxis.value;
+								leftJoystickY_ = event.gaxis.value;
 							} else
 							{
-								leftJoystickY = 0;
+								leftJoystickY_ = 0;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_AXIS_RIGHTX:
 						{
-							if(abs(event.gaxis.value) > joystickDeadZone)
+							if(abs(event.gaxis.value) > joystickDeadZone_)
 							{
-								rightJoystickX = event.gaxis.value;
+								rightJoystickX_ = event.gaxis.value;
 							} else
 							{
-								rightJoystickX = 0;
+								rightJoystickX_ = 0;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_AXIS_RIGHTY:
 						{
-							if(abs(event.gaxis.value) > joystickDeadZone)
+							if(abs(event.gaxis.value) > joystickDeadZone_)
 							{
-								rightJoystickY = event.gaxis.value;
+								rightJoystickY_ = event.gaxis.value;
 							} else
 							{
-								rightJoystickY = 0;
+								rightJoystickY_ = 0;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_AXIS_LEFT_TRIGGER:
 						{
-							if(event.gaxis.value > axisDeadZone)
+							if(event.gaxis.value > axisDeadZone_)
 							{
-								ZL = true;
+								ZL_ = true;
 							} else
 							{
-								ZL = false;
+								ZL_ = false;
 							}
 							break;
 						}
 						case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER:
 						{
-							if(event.gaxis.value > axisDeadZone)
+							if(event.gaxis.value > axisDeadZone_)
 							{
-								ZR = true;
+								ZR_ = true;
 							} else
 							{
-								ZR = false;
+								ZR_ = false;
 							}
 							break;
 						}
@@ -1512,135 +1512,135 @@ void Controller::controllerAndKeyboardInputLoop()
 
 		}
 
-		if(keyboardEnabled)
+		if(keyboardEnabled_)
 		{
 			KeyboardInput& keyboardInput = KeyboardInput::getInstance();
 			if(keyboardInput.getKeyState(KeyboardInputKey::W))
 			{
 				if
 				(
-					controllerType == ControllerType::ProController &&
+					controllerType_ == ControllerType::ProController &&
 					(
 						keyboardInput.getKeyState(KeyboardInputKey::LEFTSHIFT) ||
 						keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
 					)
 				)
 				{
-					Up = true;
+					Up_ = true;
 				} else
 				{
-					leftJoystickY = std::numeric_limits<int16_t>::min();
+					leftJoystickY_ = std::numeric_limits<int16_t>::min();
 				}
 			} else
 			{
-				Up = false;
-				leftJoystickY = 0;
+				Up_ = false;
+				leftJoystickY_ = 0;
 			}
 			if(keyboardInput.getKeyState(KeyboardInputKey::S))
 			{
 				if
 				(
-					controllerType == ControllerType::ProController &&
+					controllerType_ == ControllerType::ProController &&
 					(
 						keyboardInput.getKeyState(KeyboardInputKey::LEFTSHIFT) ||
 						keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
 					)
 				)
 				{
-					Down = true;
+					Down_ = true;
 				} else
 				{
-					leftJoystickY = std::numeric_limits<int16_t>::max();
+					leftJoystickY_ = std::numeric_limits<int16_t>::max();
 				}
 			} else
 			{
-				Down = false;
+				Down_ = false;
 				if(!keyboardInput.getKeyState(KeyboardInputKey::W))
 				{
-					leftJoystickY = 0;
+					leftJoystickY_ = 0;
 				}
 			}
 			if(keyboardInput.getKeyState(KeyboardInputKey::A))
 			{
 				if
 				(
-					controllerType == ControllerType::ProController &&
+					controllerType_ == ControllerType::ProController &&
 					(
 						keyboardInput.getKeyState(KeyboardInputKey::LEFTSHIFT) ||
 						keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
 					)
 				)
 				{
-					Left = true;
+					Left_ = true;
 				} else
 				{
-					leftJoystickX = std::numeric_limits<int16_t>::min();
+					leftJoystickX_ = std::numeric_limits<int16_t>::min();
 				}
 			} else
 			{
-				Left = false;
-				leftJoystickX = 0;
+				Left_ = false;
+				leftJoystickX_ = 0;
 			}
 			if(keyboardInput.getKeyState(KeyboardInputKey::D))
 			{
 				if
 				(
-					controllerType == ControllerType::ProController &&
+					controllerType_ == ControllerType::ProController &&
 					(
 						keyboardInput.getKeyState(KeyboardInputKey::LEFTSHIFT) ||
 						keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
 					)
 				)
 				{
-					Right = true;
+					Right_ = true;
 				} else
 				{
-					leftJoystickX = std::numeric_limits<int16_t>::max();
+					leftJoystickX_ = std::numeric_limits<int16_t>::max();
 				}
 			} else
 			{
-				Right = false;
+				Right_ = false;
 				if(!keyboardInput.getKeyState(KeyboardInputKey::A))
 				{
-					leftJoystickX = 0;
+					leftJoystickX_ = 0;
 				}
 			}
 
-			if(controllerType == ControllerType::ProController)
+			if(controllerType_ == ControllerType::ProController)
 			{
 				if(keyboardInput.getKeyState(KeyboardInputKey::I))
 				{
-					rightJoystickY = std::numeric_limits<int16_t>::min();
+					rightJoystickY_ = std::numeric_limits<int16_t>::min();
 				} else
 				{
-					rightJoystickY = 0;
+					rightJoystickY_ = 0;
 				}
 				if(keyboardInput.getKeyState(KeyboardInputKey::K))
 				{
-					rightJoystickY = std::numeric_limits<int16_t>::max();
+					rightJoystickY_ = std::numeric_limits<int16_t>::max();
 				} else if(!keyboardInput.getKeyState(KeyboardInputKey::I))
 				{
-					rightJoystickY = 0;
+					rightJoystickY_ = 0;
 				}
 				if(keyboardInput.getKeyState(KeyboardInputKey::J))
 				{
-					rightJoystickX = std::numeric_limits<int16_t>::min();
+					rightJoystickX_ = std::numeric_limits<int16_t>::min();
 				} else
 				{
-					rightJoystickX = 0;
+					rightJoystickX_ = 0;
 				}
 				if(keyboardInput.getKeyState(KeyboardInputKey::L))
 				{
-					rightJoystickX = std::numeric_limits<int16_t>::max();
+					rightJoystickX_ = std::numeric_limits<int16_t>::max();
 				} else if(!keyboardInput.getKeyState(KeyboardInputKey::J))
 				{
-					rightJoystickX = 0;
+					rightJoystickX_ = 0;
 				}
 			}
 
 			if(keyboardInput.getKeyState(KeyboardInputKey::Q))
 			{
-				if(controllerType == ControllerType::ProController)
+				if(controllerType_ == ControllerType::ProController)
 				{
 					if
 					(
@@ -1648,29 +1648,29 @@ void Controller::controllerAndKeyboardInputLoop()
 						keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
 					)
 					{
-						ZL = true;
+						ZL_ = true;
 					} else
 					{
-						L = true;
+						L_ = true;
 					}
-				} else if(controllerType == ControllerType::LeftJoycon)
+				} else if(controllerType_ == ControllerType::LeftJoycon)
 				{
-					LeftSL = true;
+					LeftSL_ = true;
 				} else
 				{
-					RightSL = true;
+					RightSL_ = true;
 				}
 			} else
 			{
-				L = false;
-				ZL = false;
-				LeftSL = false;
-				RightSL = false;
+				L_ = false;
+				ZL_ = false;
+				LeftSL_ = false;
+				RightSL_ = false;
 			}
 
 			if(keyboardInput.getKeyState(KeyboardInputKey::E))
 			{
-				if(controllerType == ControllerType::ProController)
+				if(controllerType_ == ControllerType::ProController)
 				{
 					if
 					(
@@ -1678,80 +1678,80 @@ void Controller::controllerAndKeyboardInputLoop()
 						keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
 					)
 					{
-						ZR = true;
+						ZR_ = true;
 					} else
 					{
-						R = true;
+						R_ = true;
 					}
-				} else if(controllerType == ControllerType::LeftJoycon)
+				} else if(controllerType_ == ControllerType::LeftJoycon)
 				{
-					LeftSR = true;
+					LeftSR_ = true;
 				} else
 				{
-					RightSR = true;
+					RightSR_ = true;
 				}
 			} else
 			{
-				R = false;
-				ZR = false;
-				LeftSR = false;
-				RightSR = false;
+				R_ = false;
+				ZR_ = false;
+				LeftSR_ = false;
+				RightSR_ = false;
 			}
 
 			bool east = keyboardInput.getKeyState(KeyboardInputKey::APOSTROPHE);
-			if(controllerType == ControllerType::ProController)
+			if(controllerType_ == ControllerType::ProController)
 			{
-				A = east;
-			} else if (controllerType == ControllerType::LeftJoycon)
+				A_ = east;
+			} else if (controllerType_ == ControllerType::LeftJoycon)
 			{
-				Down = east;
+				Down_ = east;
 			} else
 			{
-				X = east;
+				X_ = east;
 			}
 
 			bool south = keyboardInput.getKeyState(KeyboardInputKey::SEMICOLON);
-			if(controllerType == ControllerType::ProController)
+			if(controllerType_ == ControllerType::ProController)
 			{
-				B = south;
-			} else if(controllerType == ControllerType::LeftJoycon)
+				B_ = south;
+			} else if(controllerType_ == ControllerType::LeftJoycon)
 			{
-				Left = south;
+				Left_ = south;
 			} else
 			{
-				A = south;
+				A_ = south;
 			}
 
 			bool north = keyboardInput.getKeyState(KeyboardInputKey::LEFTBRACE);
-			if(controllerType == ControllerType::ProController)
+			if(controllerType_ == ControllerType::ProController)
 			{
-				X = north;
-			} else if(controllerType == ControllerType::LeftJoycon)
+				X_ = north;
+			} else if(controllerType_ == ControllerType::LeftJoycon)
 			{
-				Right = north;
+				Right_ = north;
 			} else
 			{
-				Y = north;
+				Y_ = north;
 			}
 
 			bool west = keyboardInput.getKeyState(KeyboardInputKey::P);
-			if(controllerType == ControllerType::ProController)
+			if(controllerType_ == ControllerType::ProController)
 			{
-				Y = west;
-			} else if(controllerType == ControllerType::LeftJoycon)
+				Y_ = west;
+			} else if(controllerType_ == ControllerType::LeftJoycon)
 			{
-				Up = west;
+				Up_ = west;
 			} else
 			{
-				B = west;
+				B_ = west;
 			}
 
 			if
 			(
 				keyboardInput.getKeyState(KeyboardInputKey::MINUS) &&
 				(
-					controllerType == ControllerType::ProController ||
-					controllerType == ControllerType::LeftJoycon
+					controllerType_ == ControllerType::ProController ||
+					controllerType_ == ControllerType::LeftJoycon
 				)
 			)
 			{
@@ -1761,23 +1761,23 @@ void Controller::controllerAndKeyboardInputLoop()
 					keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
 				)
 				{
-					Capture = true;
+					Capture_ = true;
 				} else
 				{
-					Minus = true;
+					Minus_ = true;
 				}
 			} else
 			{
-				Capture = false;
-				Minus = false;
+				Capture_ = false;
+				Minus_ = false;
 			}
 
 			if
 			(
 				keyboardInput.getKeyState(KeyboardInputKey::EQUAL) &&
 				(
-					controllerType == ControllerType::ProController ||
-					controllerType == ControllerType::RightJoycon
+					controllerType_ == ControllerType::ProController ||
+					controllerType_ == ControllerType::RightJoycon
 				)
 			)
 			{
@@ -1787,15 +1787,15 @@ void Controller::controllerAndKeyboardInputLoop()
 					keyboardInput.getKeyState(KeyboardInputKey::RIGHTSHIFT)
 				)
 				{
-					Home = true;
+					Home_ = true;
 				} else
 				{
-					Plus = true;
+					Plus_ = true;
 				}
 			} else
 			{
-				Home = false;
-				Plus = false;
+				Home_ = false;
+				Plus_ = false;
 			}
 		}
 	}
@@ -1809,84 +1809,84 @@ void Controller::controllerAndKeyboardInputLoop()
 
 void Controller::stopLoops()
 {
-	threadsShouldRun = false;
+	threadsShouldRun_ = false;
 }
 
 bool Controller::isConnecting() const
 {
-	return connecting;
+	return connecting_;
 }
 
 bool Controller::isConnected() const
 {
-	return connected;
+	return connected_;
 }
 
 bool Controller::isPairing() const
 {
-	return pairing;
+	return pairing_;
 }
 
 bool Controller::isPaired() const
 {
-	return paired;
+	return paired_;
 }
 
 std::chrono::microseconds Controller::getHzCurrentCommunicationRate() const
 {
-	return HzCurrentCommunicationRate;
+	return HzCurrentCommunicationRate_;
 }
 
 ControllerType Controller::getControllerType() const
 {
-	return controllerType;
+	return controllerType_;
 }
 
 unsigned char Controller::getPlayerLightBitField() const
 {
-	return playerLightBitField;
+	return playerLightBitField_;
 }
 
 ControllerButtonJoystickStates Controller::getControllerButtonJoystickStates() const
 {
 	ControllerButtonJoystickStates controllerButtonAndJoystickStates;
 	//right
-	controllerButtonAndJoystickStates.Y = Y;
-	controllerButtonAndJoystickStates.X = X;
-	controllerButtonAndJoystickStates.B = B;
-	controllerButtonAndJoystickStates.A = A;
-	controllerButtonAndJoystickStates.RightSR = RightSR;
-	controllerButtonAndJoystickStates.RightSL = RightSL;
-	controllerButtonAndJoystickStates.R = R;
-	controllerButtonAndJoystickStates.ZR = ZR;
+	controllerButtonAndJoystickStates.Y = Y_;
+	controllerButtonAndJoystickStates.X = X_;
+	controllerButtonAndJoystickStates.B = B_;
+	controllerButtonAndJoystickStates.A = A_;
+	controllerButtonAndJoystickStates.RightSR = RightSR_;
+	controllerButtonAndJoystickStates.RightSL = RightSL_;
+	controllerButtonAndJoystickStates.R = R_;
+	controllerButtonAndJoystickStates.ZR = ZR_;
 
 	//shared
-	controllerButtonAndJoystickStates.Minus = Minus;
-	controllerButtonAndJoystickStates.Plus = Plus;
-	controllerButtonAndJoystickStates.RStick = RStick;
-	controllerButtonAndJoystickStates.LStick = LStick;
-	controllerButtonAndJoystickStates.Home = Home;
-	controllerButtonAndJoystickStates.Capture = Capture;
-	controllerButtonAndJoystickStates.ChargingGrip = ChargingGrip;
+	controllerButtonAndJoystickStates.Minus = Minus_;
+	controllerButtonAndJoystickStates.Plus = Plus_;
+	controllerButtonAndJoystickStates.RStick = RStick_;
+	controllerButtonAndJoystickStates.LStick = LStick_;
+	controllerButtonAndJoystickStates.Home = Home_;
+	controllerButtonAndJoystickStates.Capture = Capture_;
+	controllerButtonAndJoystickStates.ChargingGrip = ChargingGrip_;
 
-	controllerButtonAndJoystickStates.PairButton = PairButton;
+	controllerButtonAndJoystickStates.PairButton = PairButton_;
 
 	//left
-	controllerButtonAndJoystickStates.Down = Down;
-	controllerButtonAndJoystickStates.Up = Up;
-	controllerButtonAndJoystickStates.Right = Right;
-	controllerButtonAndJoystickStates.Left = Left;
-	controllerButtonAndJoystickStates.LeftSR = LeftSR;
-	controllerButtonAndJoystickStates.LeftSL = LeftSL;
-	controllerButtonAndJoystickStates.L = L;
-	controllerButtonAndJoystickStates.ZL = ZL;
+	controllerButtonAndJoystickStates.Down = Down_;
+	controllerButtonAndJoystickStates.Up = Up_;
+	controllerButtonAndJoystickStates.Right = Right_;
+	controllerButtonAndJoystickStates.Left = Left_;
+	controllerButtonAndJoystickStates.LeftSR = LeftSR_;
+	controllerButtonAndJoystickStates.LeftSL = LeftSL_;
+	controllerButtonAndJoystickStates.L = L_;
+	controllerButtonAndJoystickStates.ZL = ZL_;
 
 	//joysticks
 	controllerButtonAndJoystickStates.leftJoystickHatData = generateJoystickStickHatData();
 	controllerButtonAndJoystickStates.rightJoystickHatData = generateJoystickStickHatData(false);
 
 	//xbox toggle
-	controllerButtonAndJoystickStates.xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = xboxButtonToggleShowPlusMinusOtherwiseHomeCapture;
+	controllerButtonAndJoystickStates.xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = xboxButtonToggleShowPlusMinusOtherwiseHomeCapture_;
 
 	return controllerButtonAndJoystickStates;
 }
@@ -1927,69 +1927,69 @@ bool Controller::buttonsUpdated() const
 	if
 	(
 		//right
-		prevState_Y != Y ||
-		prevState_X != X ||
-		prevState_B != B ||
-		prevState_A != A ||
-		prevState_RightSR != RightSR ||
-		prevState_RightSL != RightSL ||
-		prevState_R != R ||
-		prevState_ZR != ZR ||
+		prevState_Y != Y_ ||
+		prevState_X != X_ ||
+		prevState_B != B_ ||
+		prevState_A != A_ ||
+		prevState_RightSR != RightSR_ ||
+		prevState_RightSL != RightSL_ ||
+		prevState_R != R_ ||
+		prevState_ZR != ZR_ ||
 
 		//shared
-		prevState_Minus != Minus ||
-		prevState_Plus != Plus ||
-		prevState_RStick != RStick ||
-		prevState_LStick != LStick ||
-		prevState_Home != Home ||
-		prevState_Capture != Capture ||
-		prevState_ChargingGrip != ChargingGrip ||
+		prevState_Minus != Minus_ ||
+		prevState_Plus != Plus_ ||
+		prevState_RStick != RStick_ ||
+		prevState_LStick != LStick_ ||
+		prevState_Home != Home_ ||
+		prevState_Capture != Capture_ ||
+		prevState_ChargingGrip != ChargingGrip_ ||
 
 		//left
-		prevState_Down != Down ||
-		prevState_Up != Up ||
-		prevState_Right != Right ||
-		prevState_Left != Left ||
-		prevState_LeftSR != LeftSR ||
-		prevState_LeftSL != LeftSL ||
-		prevState_L != L ||
-		prevState_ZL != ZL ||
+		prevState_Down != Down_ ||
+		prevState_Up != Up_ ||
+		prevState_Right != Right_ ||
+		prevState_Left != Left_ ||
+		prevState_LeftSR != LeftSR_ ||
+		prevState_LeftSL != LeftSL_ ||
+		prevState_L != L_ ||
+		prevState_ZL != ZL_ ||
 
 		//xbox toggle
-		prevState_xboxButtonToggleShowPlusMinusOtherwiseHomeCapture != xboxButtonToggleShowPlusMinusOtherwiseHomeCapture
+		prevState_xboxButtonToggleShowPlusMinusOtherwiseHomeCapture != xboxButtonToggleShowPlusMinusOtherwiseHomeCapture_
 	)
 	{
 		//right
-		prevState_Y = Y;
-		prevState_X = X;
-		prevState_B = B;
-		prevState_A = A;
-		prevState_RightSR = RightSR;
-		prevState_RightSL = RightSL;
-		prevState_R = R;
-		prevState_ZR = ZR;
+		prevState_Y = Y_;
+		prevState_X = X_;
+		prevState_B = B_;
+		prevState_A = A_;
+		prevState_RightSR = RightSR_;
+		prevState_RightSL = RightSL_;
+		prevState_R = R_;
+		prevState_ZR = ZR_;
 
 		//shared
-		prevState_Minus = Minus;
-		prevState_Plus = Plus;
-		prevState_RStick = RStick;
-		prevState_LStick = LStick;
-		prevState_Home = Home;
-		prevState_Capture = Capture;
-		prevState_ChargingGrip = ChargingGrip;
+		prevState_Minus = Minus_;
+		prevState_Plus = Plus_;
+		prevState_RStick = RStick_;
+		prevState_LStick = LStick_;
+		prevState_Home = Home_;
+		prevState_Capture = Capture_;
+		prevState_ChargingGrip = ChargingGrip_;
 
 		//left
-		prevState_Down = Down;
-		prevState_Up = Up;
-		prevState_Right = Right;
-		prevState_Left = Left;
-		prevState_LeftSR = LeftSR;
-		prevState_LeftSL = LeftSL;
-		prevState_L = L;
-		prevState_ZL = ZL;
+		prevState_Down = Down_;
+		prevState_Up = Up_;
+		prevState_Right = Right_;
+		prevState_Left = Left_;
+		prevState_LeftSR = LeftSR_;
+		prevState_LeftSL = LeftSL_;
+		prevState_L = L_;
+		prevState_ZL = ZL_;
 
 		//xbox toggle
-		prevState_xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = xboxButtonToggleShowPlusMinusOtherwiseHomeCapture;
+		prevState_xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = xboxButtonToggleShowPlusMinusOtherwiseHomeCapture_;
 
 		return true;
 	}
@@ -2005,16 +2005,16 @@ bool Controller::sticksUpdated() const
 
 	if
 	(
-		prevLeftJoystickX != leftJoystickX ||
-		prevLeftJoystickY != leftJoystickY ||
-		prevRightJoystickX != rightJoystickX ||
-		prevRightJoystickY != rightJoystickY
+		prevLeftJoystickX != leftJoystickX_ ||
+		prevLeftJoystickY != leftJoystickY_ ||
+		prevRightJoystickX != rightJoystickX_ ||
+		prevRightJoystickY != rightJoystickY_
 	)
 	{
-		prevLeftJoystickX = leftJoystickX;
-		prevLeftJoystickY = leftJoystickY;
-		prevRightJoystickX = rightJoystickX;
-		prevRightJoystickY = rightJoystickY;
+		prevLeftJoystickX = leftJoystickX_;
+		prevLeftJoystickY = leftJoystickY_;
+		prevRightJoystickX = rightJoystickX_;
+		prevRightJoystickY = rightJoystickY_;
 		return true;
 	}
 	return false;
@@ -2022,217 +2022,217 @@ bool Controller::sticksUpdated() const
 
 bool Controller::isKeyboardEnabled() const
 {
-	return keyboardEnabled;
+	return keyboardEnabled_;
 }
 
 void Controller::setKeyboardEnabled(bool enabled)
 {
-	keyboardEnabled = enabled;
+	keyboardEnabled_ = enabled;
 }
 
 Color Controller::getBodyColor() const
 {
-	return bodyColor;
+	return bodyColor_;
 }
 
 Color Controller::getButtonsColor() const
 {
-	return buttonsColor;
+	return buttonsColor_;
 }
 
 Color Controller::getLeftGripColor() const
 {
-	return leftGripColor;
+	return leftGripColor_;
 }
 
 Color Controller::getRightGripColor() const
 {
-	return rightGripColor;
+	return rightGripColor_;
 }
 
 void Controller::setBodyColor(Color color)
 {
-	bodyColor = color;
+	bodyColor_ = color;
 }
 
 void Controller::setButtonsColor(Color color)
 {
-	buttonsColor = color;
+	buttonsColor_ = color;
 }
 
 void Controller::setLeftGripColor(Color color)
 {
-	leftGripColor = color;
+	leftGripColor_ = color;
 }
 
 void Controller::setRightGripColor(Color color)
 {
-	rightGripColor = color;
+	rightGripColor_ = color;
 }
 
 bool Controller::connectToSwitch()
 {
 	//HzCurrentCommunicationRate = Hz60InMicroseconds; //should be fine...?
 	//inputReportMode = InputReportMode::StandardFullMode;
-	HzCurrentCommunicationRate = Hz15InMicroseconds;
-	inputReportMode = InputReportMode::Simple_HID_Mode;
-	connecting = true;
+	HzCurrentCommunicationRate_ = Hz15InMicroseconds_;
+	inputReportMode_ = InputReportMode::Simple_HID_Mode;
+	connecting_ = true;
 
-	messageQueue.queueMessage(std::format("{} connecting...", printPrefix));
-	messageQueue.queueMessage(std::format("{} l2capTimeoutSeconds: {}", printPrefix, l2capTimeoutSeconds));
-	messageQueue.queueMessage(std::format("{} l2capTimeoutMicroseconds: {}", printPrefix, l2capTimeoutMicroseconds));
+	messageQueue_.queueMessage(std::format("{} connecting...", printPrefix));
+	messageQueue_.queueMessage(std::format("{} l2capTimeoutSeconds: {}", printPrefix, l2capTimeoutSeconds_));
+	messageQueue_.queueMessage(std::format("{} l2capTimeoutMicroseconds: {}", printPrefix, l2capTimeoutMicroseconds_));
 	std::future<L2capFileDescriptors> futureL2CapFDs = std::async
 	(
 		connectL2capSockets,
-		l2capTimeoutSeconds,
-		l2capTimeoutMicroseconds,
-		pairedSwitchMac.c_str()
+		l2capTimeoutSeconds_,
+		l2capTimeoutMicroseconds_,
+		pairedSwitchMac_.c_str()
 	);
 	std::this_thread::sleep_for(std::chrono::milliseconds(200)); //idk. Weird race condition where l2cap sockets need to be open before discoverable and pairable, Tuesday, March 24, 2026, 00:10:29
 
 	//discoverable and pairable dbus calls reset class of device for some reason, as of Monday, March 23, 2026, 23:53:58
-	bluezDbus->setDiscoverable(true);
-	if(pairing)
+	bluezDbus_->setDiscoverable(true);
+	if(pairing_)
 	{
-		bluezDbus->setPairable(true);
+		bluezDbus_->setPairable(true);
 	}
 
 	std::this_thread::sleep_for(std::chrono::milliseconds(200)); //hack. Wait, otherwise other dbus calls reset device class for some reason
-	if(bluezDbus->setBluetoothClassOfDeviceToGamepadJoystick())
+	if(bluezDbus_->setBluetoothClassOfDeviceToGamepadJoystick())
 	{
-		messageQueue.queueMessage(std::format("{} bluetooth device class change to Gamepad/Joystick", printPrefix));
+		messageQueue_.queueMessage(std::format("{} bluetooth device class change to Gamepad/Joystick", printPrefix));
 	} else
 	{
-		messageQueue.queueMessage(std::format("{} failed to bluetooth device class change to Gamepad/Joystick", printPrefix));
+		messageQueue_.queueMessage(std::format("{} failed to bluetooth device class change to Gamepad/Joystick", printPrefix));
 	}
 
-	l2capFDs = futureL2CapFDs.get();
+	l2capFDs_ = futureL2CapFDs.get();
 	if
 	(
-		l2capFDs.controlSocket == -1 ||
-		l2capFDs.interruptSocket == -1
+		l2capFDs_.controlSocket == -1 ||
+		l2capFDs_.interruptSocket == -1
 	)
 	{
-		connecting = false;
-		messageQueue.queueMessage(std::format("{} timed-out while trying to connect to switch", printPrefix));
+		connecting_ = false;
+		messageQueue_.queueMessage(std::format("{} timed-out while trying to connect to switch", printPrefix));
 		return false;
 	}
-	bluezDbus->setPairable(false);
-	bluezDbus->setDiscoverable(false);
-	connecting = false;
-	connected = true;
+	bluezDbus_->setPairable(false);
+	bluezDbus_->setDiscoverable(false);
+	connecting_ = false;
+	connected_ = true;
 
-	messageQueue.queueMessage(std::format("{} connected to switch", printPrefix));
+	messageQueue_.queueMessage(std::format("{} connected to switch", printPrefix));
 	return true;
 }
 
 bool Controller::pairToSwitch()
 {
-	reconnectionAttempts = 0;
-	HzCurrentCommunicationRate = Hz15InMicroseconds; //can only pair on "Change Grip/Order" menu, so this should be fine Friday, April 10, 2026, 13:40:24
-	inputReportMode = InputReportMode::Simple_HID_Mode;
-	PairButton = false;
+	reconnectionAttempts_ = 0;
+	HzCurrentCommunicationRate_ = Hz15InMicroseconds_; //can only pair on "Change Grip/Order" menu, so this should be fine Friday, April 10, 2026, 13:40:24
+	inputReportMode_ = InputReportMode::Simple_HID_Mode;
+	PairButton_ = false;
 
-	bluezDbus->removeAllSavedDevices();
+	bluezDbus_->removeAllSavedDevices();
 	closeL2capFDsIfOpen();
 
 	std::fstream write;
-	write.open(bluezDbus->getSavedPairedSwitchMacFilePath(), std::fstream::out | std::fstream::trunc);
+	write.open(bluezDbus_->getSavedPairedSwitchMacFilePath(), std::fstream::out | std::fstream::trunc);
 	if(write.fail())
 	{
-		messageQueue.queueMessage(std::format("{} failed to clean file {}", printPrefix, bluezDbus->getSavedPairedSwitchMacFilePath()));
+		messageQueue_.queueMessage(std::format("{} failed to clean file {}", printPrefix, bluezDbus_->getSavedPairedSwitchMacFilePath()));
 	}
-	pairedSwitchMac = "";
+	pairedSwitchMac_ = "";
 
-	connected = false;
-	connecting = false;
-	paired = false;
-	pairing = true;
+	connected_ = false;
+	connecting_ = false;
+	paired_ = false;
+	pairing_ = true;
 
-	messageQueue.queueMessage(std::format("{} pairing...", printPrefix));
-	messageQueue.queueMessage(std::format("{} l2capTimeoutSeconds: {}", printPrefix, l2capTimeoutSeconds));
-	messageQueue.queueMessage(std::format("{} l2capTimeoutMicroseconds: {}", printPrefix, l2capTimeoutMicroseconds));
+	messageQueue_.queueMessage(std::format("{} pairing...", printPrefix));
+	messageQueue_.queueMessage(std::format("{} l2capTimeoutSeconds: {}", printPrefix, l2capTimeoutSeconds_));
+	messageQueue_.queueMessage(std::format("{} l2capTimeoutMicroseconds: {}", printPrefix, l2capTimeoutMicroseconds_));
 	std::future<L2capFileDescriptors> futureL2CapFDs = std::async
 	(
 		acceptL2capSockets,
-		l2capTimeoutSeconds,
-		l2capTimeoutMicroseconds
+		l2capTimeoutSeconds_,
+		l2capTimeoutMicroseconds_
 	);
 	std::this_thread::sleep_for(std::chrono::milliseconds(200));
 
-	bluezDbus->setDiscoverable(true);
-	if(pairing)
+	bluezDbus_->setDiscoverable(true);
+	if(pairing_)
 	{
-		bluezDbus->setPairable(true);
+		bluezDbus_->setPairable(true);
 	}
 
 	std::this_thread::sleep_for(std::chrono::milliseconds(200));
-	if(bluezDbus->setBluetoothClassOfDeviceToGamepadJoystick())
+	if(bluezDbus_->setBluetoothClassOfDeviceToGamepadJoystick())
 	{
-		messageQueue.queueMessage(std::format("{} bluetooth device class change to Gamepad/Joystick", printPrefix));
+		messageQueue_.queueMessage(std::format("{} bluetooth device class change to Gamepad/Joystick", printPrefix));
 	} else
 	{
-		messageQueue.queueMessage(std::format("{} failed to bluetooth device class change to Gamepad/Joystick", printPrefix));
+		messageQueue_.queueMessage(std::format("{} failed to bluetooth device class change to Gamepad/Joystick", printPrefix));
 	}
 
-	l2capFDs = futureL2CapFDs.get();
+	l2capFDs_ = futureL2CapFDs.get();
 	if
 	(
-		l2capFDs.controlSocket == -1 ||
-		l2capFDs.interruptSocket == -1
+		l2capFDs_.controlSocket == -1 ||
+		l2capFDs_.interruptSocket == -1
 	)
 	{
-		pairing = false;
-		messageQueue.queueMessage(std::format("{} timed-out while trying to pair to switch", printPrefix));
+		pairing_ = false;
+		messageQueue_.queueMessage(std::format("{} timed-out while trying to pair to switch", printPrefix));
 		return false;
 	} else
 	{
-		pairedSwitchMac = bluezDbus->getTrustAndSaveConnectedDeviceMac();
-		messageQueue.queueMessage(std::format("{} trusted device {}", printPrefix, pairedSwitchMac));
+		pairedSwitchMac_ = bluezDbus_->getTrustAndSaveConnectedDeviceMac();
+		messageQueue_.queueMessage(std::format("{} trusted device {}", printPrefix, pairedSwitchMac_));
 	}
-	bluezDbus->setPairable(false);
-	bluezDbus->setDiscoverable(false);
-	pairing = false;
-	paired = true;
-	connected = true;
+	bluezDbus_->setPairable(false);
+	bluezDbus_->setDiscoverable(false);
+	pairing_ = false;
+	paired_ = true;
+	connected_ = true;
 
-	messageQueue.queueMessage(std::format("{} paired to switch", printPrefix));
+	messageQueue_.queueMessage(std::format("{} paired to switch", printPrefix));
 	return true;
 }
 
 char Controller::generateButtonStatusRight() const
 {
-	return Y
-	| (X << 1)
-	| (B << 2)
-	| (A << 3)
-	| (RightSR << 4)
-	| (RightSL << 5)
-	| (R << 6)
-	| (ZR << 7);
+	return Y_
+	| (X_ << 1)
+	| (B_ << 2)
+	| (A_ << 3)
+	| (RightSR_ << 4)
+	| (RightSL_ << 5)
+	| (R_ << 6)
+	| (ZR_ << 7);
 }
 
 char Controller::generateButtonStatusShared() const
 {
-	return Minus
-	| (Plus << 1)
-	| (RStick << 2)
-	| (LStick << 3)
-	| (Home << 4)
-	| (Capture << 5)
-	| (ChargingGrip << 6);
+	return Minus_
+	| (Plus_ << 1)
+	| (RStick_ << 2)
+	| (LStick_ << 3)
+	| (Home_ << 4)
+	| (Capture_ << 5)
+	| (ChargingGrip_ << 6);
 }
 
 char Controller::generateButtonStatusLeft() const
 {
-	return Down
-	| (Up << 1)
-	| (Right << 2)
-	| (Left << 3)
-	| (LeftSR << 4)
-	| (LeftSL << 5)
-	| (L << 6)
-	| (ZL << 7);
+	return Down_
+	| (Up_ << 1)
+	| (Right_ << 2)
+	| (Left_ << 3)
+	| (LeftSR_ << 4)
+	| (LeftSL_ << 5)
+	| (L_ << 6)
+	| (ZL_ << 7);
 }
 
 char Controller::getRandomVibratorNibble() const
@@ -2254,8 +2254,8 @@ char Controller::getRandomVibratorNibble() const
 
 StickHatData Controller::generateJoystickStickHatData(bool leftJoystick) const
 {
-	const int16_t targetJoystickX = leftJoystick ? leftJoystickX : rightJoystickX;
-	const int16_t targetJoystickY = leftJoystick ? leftJoystickY : rightJoystickY;
+	const int16_t targetJoystickX = leftJoystick ? leftJoystickX_ : rightJoystickX_;
+	const int16_t targetJoystickY = leftJoystick ? leftJoystickY_ : rightJoystickY_;
 
 	//stick hat data
 	/*
@@ -2268,7 +2268,7 @@ StickHatData Controller::generateJoystickStickHatData(bool leftJoystick) const
 				  positive y
 	*/
 	//y=2x, y=(1/2)x, y=-2x, y=-(1/2)x
-	if(abs(targetJoystickX) <= joystickDeadZone && abs(targetJoystickY) <= joystickDeadZone)
+	if(abs(targetJoystickX) <= joystickDeadZone_ && abs(targetJoystickY) <= joystickDeadZone_)
 	{
 		return StickHatData::Neutral;
 	} else if(abs(targetJoystickY) >= 2 * abs(targetJoystickX))
@@ -2316,28 +2316,28 @@ StickHatData Controller::generateJoystickStickHatData(bool leftJoystick) const
 
 void Controller::closeL2capFDsIfOpen()
 {
-	if(l2capFDs.controlSocket >= 0)
+	if(l2capFDs_.controlSocket >= 0)
 	{
-		close(l2capFDs.controlSocket);
+		close(l2capFDs_.controlSocket);
 	}
-	if(l2capFDs.interruptSocket >= 0)
+	if(l2capFDs_.interruptSocket >= 0)
 	{
-		close(l2capFDs.interruptSocket);
+		close(l2capFDs_.interruptSocket);
 	}
-	l2capFDs.controlSocket = -1;
-	l2capFDs.interruptSocket = -1;
+	l2capFDs_.controlSocket = -1;
+	l2capFDs_.interruptSocket = -1;
 }
 
 std::array<int, 6> Controller::getBigEndianPairedSwitchMac()
 {
 	std::array<int, 6> empty = { 0, 0, 0, 0, 0, 0 };
-	if(pairedSwitchMac.empty())
+	if(pairedSwitchMac_.empty())
 	{
 		return empty;
 	}
 
 	std::array<int, 6> returnArray;
-	std::stringstream pairedSwitchMacStringStream(pairedSwitchMac);
+	std::stringstream pairedSwitchMacStringStream(pairedSwitchMac_);
 	for(size_t x = 0; x < returnArray.size(); ++x)
 	{
 		std::string getlineString;

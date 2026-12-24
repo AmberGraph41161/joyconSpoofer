@@ -153,74 +153,74 @@ public:
 
 private:
 	const std::string printPrefix = "[Controller]";
-	MessageQueue& messageQueue = MessageQueue::getInstance();
+	MessageQueue& messageQueue_ = MessageQueue::getInstance();
 
-	ControllerType controllerType;
-	InputReportMode inputReportMode = InputReportMode::Simple_HID_Mode;
-	unsigned char playerLightBitField = 0;
-	std::unique_ptr<BluezDbus> bluezDbus;
+	ControllerType controllerType_;
+	InputReportMode inputReportMode_ = InputReportMode::Simple_HID_Mode;
+	unsigned char playerLightBitField_ = 0;
+	std::unique_ptr<BluezDbus> bluezDbus_;
 
-	const int reconnectionAttemptsMax = 5;
-	int reconnectionAttempts = 0;
-	std::atomic<bool> connecting = false;
-	std::atomic<bool> connected = false;
-	std::atomic<bool> pairing = false;
-	std::atomic<bool> paired = false;
+	const int reconnectionAttemptsMax_ = 5;
+	int reconnectionAttempts_ = 0;
+	std::atomic<bool> connecting_ = false;
+	std::atomic<bool> connected_ = false;
+	std::atomic<bool> pairing_ = false;
+	std::atomic<bool> paired_ = false;
 
-	const int axisDeadZone = 100;
-	const int joystickDeadZone = 10;
-	std::atomic<int16_t> leftJoystickX = 0;
-	std::atomic<int16_t> leftJoystickY = 0;
-	std::atomic<int16_t> rightJoystickX = 0;
-	std::atomic<int16_t> rightJoystickY = 0;
+	const int axisDeadZone_ = 100;
+	const int joystickDeadZone_ = 10;
+	std::atomic<int16_t> leftJoystickX_ = 0;
+	std::atomic<int16_t> leftJoystickY_ = 0;
+	std::atomic<int16_t> rightJoystickX_ = 0;
+	std::atomic<int16_t> rightJoystickY_ = 0;
 
-	std::atomic<bool> xboxButtonToggleShowPlusMinusOtherwiseHomeCapture = true;
-	std::chrono::time_point<std::chrono::high_resolution_clock> xboxButtonHeldDownStart;
-	std::chrono::time_point<std::chrono::high_resolution_clock> xboxButtonHeldDownStop;
+	std::atomic<bool> xboxButtonToggleShowPlusMinusOtherwiseHomeCapture_ = true;
+	std::chrono::time_point<std::chrono::high_resolution_clock> xboxButtonHeldDownStart_;
+	std::chrono::time_point<std::chrono::high_resolution_clock> xboxButtonHeldDownStop_;
 
-	const std::chrono::microseconds Hz15InMicroseconds{66666}; //66666.66667
-	const std::chrono::microseconds Hz60InMicroseconds{16666}; //16666.66667
-	const std::chrono::microseconds Hz120InMicroseconds{8333}; //8333.333333
-	const std::chrono::microseconds joyconTimerTickRateMicroseconds{4960}; //4.96 milliseconds
-	std::atomic<std::chrono::microseconds> HzCurrentCommunicationRate = Hz15InMicroseconds;
+	const std::chrono::microseconds Hz15InMicroseconds_{66666}; //66666.66667
+	const std::chrono::microseconds Hz60InMicroseconds_{16666}; //16666.66667
+	const std::chrono::microseconds Hz120InMicroseconds_{8333}; //8333.333333
+	const std::chrono::microseconds joyconTimerTickRateMicroseconds_{4960}; //4.96 milliseconds
+	std::atomic<std::chrono::microseconds> HzCurrentCommunicationRate_ = Hz15InMicroseconds_;
 
 	//right
-	std::atomic<bool> Y = false;
-	std::atomic<bool> X = false;
-	std::atomic<bool> B = false;
-	std::atomic<bool> A = false;
-	std::atomic<bool> RightSR = false;
-	std::atomic<bool> RightSL = false;
-	std::atomic<bool> R = false;
-	std::atomic<bool> ZR = false;
+	std::atomic<bool> Y_ = false;
+	std::atomic<bool> X_ = false;
+	std::atomic<bool> B_ = false;
+	std::atomic<bool> A_ = false;
+	std::atomic<bool> RightSR_ = false;
+	std::atomic<bool> RightSL_ = false;
+	std::atomic<bool> R_ = false;
+	std::atomic<bool> ZR_ = false;
 
 	//shared
-	std::atomic<bool> Minus = false;
-	std::atomic<bool> Plus = false;
-	std::atomic<bool> RStick = false;
-	std::atomic<bool> LStick = false;
-	std::atomic<bool> Home = false;
-	std::atomic<bool> Capture = false;
-	std::atomic<bool> ChargingGrip = false;
+	std::atomic<bool> Minus_ = false;
+	std::atomic<bool> Plus_ = false;
+	std::atomic<bool> RStick_ = false;
+	std::atomic<bool> LStick_ = false;
+	std::atomic<bool> Home_ = false;
+	std::atomic<bool> Capture_ = false;
+	std::atomic<bool> ChargingGrip_ = false;
 
-	std::atomic<bool> PairButton = false;
+	std::atomic<bool> PairButton_ = false;
 
 	//left
-	std::atomic<bool> Down = false;
-	std::atomic<bool> Up = false;
-	std::atomic<bool> Right = false;
-	std::atomic<bool> Left = false;
-	std::atomic<bool> LeftSR = false;
-	std::atomic<bool> LeftSL = false;
-	std::atomic<bool> L = false;
-	std::atomic<bool> ZL = false;
+	std::atomic<bool> Down_ = false;
+	std::atomic<bool> Up_ = false;
+	std::atomic<bool> Right_ = false;
+	std::atomic<bool> Left_ = false;
+	std::atomic<bool> LeftSR_ = false;
+	std::atomic<bool> LeftSL_ = false;
+	std::atomic<bool> L_ = false;
+	std::atomic<bool> ZL_ = false;
 
-	std::atomic<bool> keyboardEnabled = false;
+	std::atomic<bool> keyboardEnabled_ = false;
 
-	Color bodyColor{0xFF, 0xFF, 0xFF};
-	Color buttonsColor{0xFF, 0x00, 0x00};
-	Color leftGripColor{0x00, 0xFF, 0x00};
-	Color rightGripColor{0x00, 0x00, 0xFF};
+	Color bodyColor_{0xFF, 0xFF, 0xFF};
+	Color buttonsColor_{0xFF, 0x00, 0x00};
+	Color leftGripColor_{0x00, 0xFF, 0x00};
+	Color rightGripColor_{0x00, 0x00, 0xFF};
 
 	bool connectToSwitch();
 	bool pairToSwitch();
@@ -235,16 +235,16 @@ private:
 	void communicationLoop();
 	void controllerAndKeyboardInputLoop();
 
-	std::atomic<bool> threadsShouldRun;
-	std::thread communicationThread;
-	std::thread controllerAndKeyboardInputThread;
+	std::atomic<bool> threadsShouldRun_;
+	std::thread communicationThread_;
+	std::thread controllerAndKeyboardInputThread_;
 
 	void closeL2capFDsIfOpen();
-	const int l2capTimeoutSeconds = 10;
-	const int l2capTimeoutMicroseconds = 0;
-	L2capFileDescriptors l2capFDs;
+	const int l2capTimeoutSeconds_ = 10;
+	const int l2capTimeoutMicroseconds_ = 0;
+	L2capFileDescriptors l2capFDs_;
 
-	std::string pairedSwitchMac = "";
+	std::string pairedSwitchMac_ = "";
 	std::array<int, 6> getBigEndianPairedSwitchMac();
 };
 

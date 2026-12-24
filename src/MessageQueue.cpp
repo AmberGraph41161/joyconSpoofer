@@ -9,27 +9,27 @@ MessageQueue& MessageQueue::getInstance()
 
 void MessageQueue::queueMessage(std::string message)
 {
-	std::lock_guard<std::mutex> lockGuard(messagesQueueMutex);
-	messages.push(message);
+	std::lock_guard<std::mutex> lockGuard(messagesQueueMutex_);
+	messages_.push(message);
 }
 
 std::optional<std::string> MessageQueue::getNextMessage()
 {
-	std::lock_guard<std::mutex> lockGuard(messagesQueueMutex);
-	if(messages.empty())
+	std::lock_guard<std::mutex> lockGuard(messagesQueueMutex_);
+	if(messages_.empty())
 	{
 		return std::nullopt;
 	}
 
-	if(messages.size() > globMessageThreshold)
+	if(messages_.size() > globMessageThreshold_)
 	{
-		std::string globbedMessage = messages.front() + '\n';
-		messages.pop();
-		while(!messages.empty())
+		std::string globbedMessage = messages_.front() + '\n';
+		messages_.pop();
+		while(!messages_.empty())
 		{
-			globbedMessage += messages.front();
-			messages.pop();
-			if(!messages.empty())
+			globbedMessage += messages_.front();
+			messages_.pop();
+			if(!messages_.empty())
 			{
 				globbedMessage += '\n';
 			}
@@ -37,8 +37,8 @@ std::optional<std::string> MessageQueue::getNextMessage()
 		return globbedMessage;
 	}
 
-	std::string front = messages.front();
-	messages.pop();
+	std::string front = messages_.front();
+	messages_.pop();
 	return std::optional<std::string>(front);
 }
 

@@ -43,36 +43,36 @@ public:
 	std::string getSavedPairedSwitchMacFilePath();
 
 private:
-	const std::string printPrefix = "[BluezDbus]";
-	const std::string pairedSavedSwitchMacFilePath = "resources/pairedSwitchMac.txt";
-	MessageQueue& messageQueue = MessageQueue::getInstance();
+	const std::string printPrefix_ = "[BluezDbus]";
+	const std::string pairedSavedSwitchMacFilePath_ = "resources/pairedSwitchMac.txt";
+	MessageQueue& messageQueue_ = MessageQueue::getInstance();
 
 	bool getManagedObjects(ManagedObjects& managedObjects);
 	void printSdbusError(sdbus::Error& error);
 
-	std::unique_ptr<sdbus::IConnection> systemBusConnection;
+	std::unique_ptr<sdbus::IConnection> systemBusConnection_;
 
-	sdbus::ServiceName bluezGenericServiceName{"org.bluez"};
+	sdbus::ServiceName bluezGenericServiceName_{"org.bluez"};
 
-	sdbus::InterfaceName bluezAdapterInterfaceName{"org.bluez.Adapter1"};
-	sdbus::ObjectPath bluezAdapterObjectPath{"/org/bluez/hci0"};
-	std::unique_ptr<sdbus::IProxy> bluezAdapterProxy;
+	sdbus::InterfaceName bluezAdapterInterfaceName_{"org.bluez.Adapter1"};
+	sdbus::ObjectPath bluezAdapterObjectPath_{"/org/bluez/hci0"};
+	std::unique_ptr<sdbus::IProxy> bluezAdapterProxy_;
 
-	std::unique_ptr<BluezAgent> bluezAgent;
-	sdbus::InterfaceName bluezAgentManagerInterfaceName{"org.bluez.AgentManager1"};
-	sdbus::ObjectPath bluezAgentManagerObjectPath{"/org/bluez"};
-	std::unique_ptr<sdbus::IProxy> bluezAgentManagerProxy;
+	std::unique_ptr<BluezAgent> bluezAgent_;
+	sdbus::InterfaceName bluezAgentManagerInterfaceName_{"org.bluez.AgentManager1"};
+	sdbus::ObjectPath bluezAgentManagerObjectPath_{"/org/bluez"};
+	std::unique_ptr<sdbus::IProxy> bluezAgentManagerProxy_;
 
-	std::unique_ptr<BluezProfile> bluezProfile;
-	sdbus::InterfaceName bluezProfileInterfaceName{"org.bluez.Profile1"};
-	sdbus::InterfaceName bluezProfileManagerInterfaceName{"org.bluez.ProfileManager1"};
-	sdbus::ObjectPath bluezProfileManagerObjectPath{"/org/bluez"};
-	std::unique_ptr<sdbus::IProxy> bluezProfileManagerProxy;
+	std::unique_ptr<BluezProfile> bluezProfile_;
+	sdbus::InterfaceName bluezProfileInterfaceName_{"org.bluez.Profile1"};
+	sdbus::InterfaceName bluezProfileManagerInterfaceName_{"org.bluez.ProfileManager1"};
+	sdbus::ObjectPath bluezProfileManagerObjectPath_{"/org/bluez"};
+	std::unique_ptr<sdbus::IProxy> bluezProfileManagerProxy_;
 
-	sdbus::InterfaceName bluezDeviceInterfaceName{"org.bluez.Device1"};
-	sdbus::InterfaceName freedesktopObjectManagerInterfaceName{"org.freedesktop.DBus.ObjectManager"};
-	sdbus::ObjectPath freedesktopObjectManagerObjectPath{"/"};
-	std::unique_ptr<sdbus::IProxy> freedesktopObjectManagerProxy;
+	sdbus::InterfaceName bluezDeviceInterfaceName_{"org.bluez.Device1"};
+	sdbus::InterfaceName freedesktopObjectManagerInterfaceName_{"org.freedesktop.DBus.ObjectManager"};
+	sdbus::ObjectPath freedesktopObjectManagerObjectPath_{"/"};
+	std::unique_ptr<sdbus::IProxy> freedesktopObjectManagerProxy_;
 };
 
 #endif //BLUEZDBUS_HPP

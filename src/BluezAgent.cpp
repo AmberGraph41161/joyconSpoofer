@@ -5,14 +5,14 @@
 
 BluezAgent::BluezAgent(sdbus::IConnection& systemBusConnection)
 {
-	bluezAgent = sdbus::createObject(systemBusConnection, bluezAgentObjectPath);
-	bluezAgent->addVTable
+	bluezAgent_ = sdbus::createObject(systemBusConnection, bluezAgentObjectPath_);
+	bluezAgent_->addVTable
 	(
 		sdbus::registerMethod("Release").implementedAs
 		(
 			[this]()
 			{
-				messageQueue.queueMessage(std::format("{} BluezAgent Released called", printPrefix));
+				messageQueue_.queueMessage(std::format("{} BluezAgent Released called", printPrefix_));
 			}
 		),
 		sdbus::registerMethod("RequestPinCode").withInputParamNames("device").withOutputParamNames("pincode").implementedAs
@@ -43,7 +43,7 @@ BluezAgent::BluezAgent(sdbus::IConnection& systemBusConnection)
 					}
 				}
 
-				messageQueue.queueMessage(std::format("{} RequestPincCode: {}", printPrefix, returnString));
+				messageQueue_.queueMessage(std::format("{} RequestPincCode: {}", printPrefix_, returnString));
 				return returnString;
 			}
 		),
@@ -51,7 +51,7 @@ BluezAgent::BluezAgent(sdbus::IConnection& systemBusConnection)
 		(
 			[this](sdbus::ObjectPath device, std::string pincode)
 			{
-				messageQueue.queueMessage(std::format("{} DisplayPinCode: {}", printPrefix, pincode));
+				messageQueue_.queueMessage(std::format("{} DisplayPinCode: {}", printPrefix_, pincode));
 			}
 		),
 		sdbus::registerMethod("RequestPasskey").withInputParamNames("device").withOutputParamNames("passkey").implementedAs
@@ -62,7 +62,7 @@ BluezAgent::BluezAgent(sdbus::IConnection& systemBusConnection)
 				std::mt19937 mt(randomDevice());
 				std::uniform_int_distribution<uint32_t> dist(0, 999999);
 				uint32_t ret = dist(mt);
-				messageQueue.queueMessage(std::format("{} RequestPasskey: {:06}", printPrefix, ret));
+				messageQueue_.queueMessage(std::format("{} RequestPasskey: {:06}", printPrefix_, ret));
 				return ret;
 			}
 		),
@@ -70,50 +70,50 @@ BluezAgent::BluezAgent(sdbus::IConnection& systemBusConnection)
 		(
 			[this](sdbus::ObjectPath device, uint32_t passkey, uint16_t entered)
 			{
-				messageQueue.queueMessage(std::format("{} DisplayPassKey called", printPrefix));
-				messageQueue.queueMessage(std::format("{} passkey: {:06}", printPrefix, passkey));
-				messageQueue.queueMessage(std::format("{} entered: {:06}", printPrefix, entered));
+				messageQueue_.queueMessage(std::format("{} DisplayPassKey called", printPrefix_));
+				messageQueue_.queueMessage(std::format("{} passkey: {:06}", printPrefix_, passkey));
+				messageQueue_.queueMessage(std::format("{} entered: {:06}", printPrefix_, entered));
 			}
 		),
 		sdbus::registerMethod("RequestConfirmation").withInputParamNames("device", "passkey").implementedAs
 		(
 			[this](sdbus::ObjectPath device, uint32_t passkey)
 			{
-				messageQueue.queueMessage(std::format("{} RequestConfirmation: {:06}", printPrefix, passkey));
+				messageQueue_.queueMessage(std::format("{} RequestConfirmation: {:06}", printPrefix_, passkey));
 			}
 		),
 		sdbus::registerMethod("RequestAuthorization").withInputParamNames("device").implementedAs
 		(
 			[this](sdbus::ObjectPath device)
 			{
-				messageQueue.queueMessage(std::format("{} RequestAuthorization auto accepting", printPrefix));
+				messageQueue_.queueMessage(std::format("{} RequestAuthorization auto accepting", printPrefix_));
 			}
 		),
 		sdbus::registerMethod("AuthorizeService").withInputParamNames("device", "uuid").implementedAs
 		(
 			[this](sdbus::ObjectPath device, std::string uuid)
 			{
-				messageQueue.queueMessage(std::format("{} AuthorizeService auto accepting: {}", printPrefix, uuid));
+				messageQueue_.queueMessage(std::format("{} AuthorizeService auto accepting: {}", printPrefix_, uuid));
 			}
 		),
 		sdbus::registerMethod("Cancel").implementedAs
 		(
 			[this]()
 			{
-				messageQueue.queueMessage(std::format("{} Cancel called", printPrefix));
+				messageQueue_.queueMessage(std::format("{} Cancel called", printPrefix_));
 			}
 		)
-	).forInterface(bluezAgentInterfaceName);
+	).forInterface(bluezAgentInterfaceName_);
 }
 
 BluezAgent::~BluezAgent()
 {
-	messageQueue.queueMessage(std::format("{} BluezAgent Destroyed!", printPrefix));
+	messageQueue_.queueMessage(std::format("{} BluezAgent Destroyed!", printPrefix_));
 }
 
 sdbus::ObjectPath BluezAgent::getObjectPath()
 {
-	return bluezAgentObjectPath;
+	return bluezAgentObjectPath_;
 }
 
 std::string BluezAgent::getCapability()
