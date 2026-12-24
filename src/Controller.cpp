@@ -351,6 +351,7 @@ void Controller::communicationLoop()
 										HzCurrentCommunicationRate = Hz60InMicroseconds;
 									}
 									*/
+									HzCurrentCommunicationRate = Hz60InMicroseconds;
 								} else if(inputReportMode == InputReportMode::Simple_HID_Mode)
 								{
 									HzCurrentCommunicationRate = Hz15InMicroseconds;
@@ -1831,6 +1832,11 @@ bool Controller::isPaired() const
 	return paired;
 }
 
+std::chrono::microseconds Controller::getHzCurrentCommunicationRate() const
+{
+	return HzCurrentCommunicationRate;
+}
+
 ControllerType Controller::getControllerType() const
 {
 	return controllerType;
@@ -2066,7 +2072,10 @@ void Controller::setRightGripColor(Color color)
 
 bool Controller::connectToSwitch()
 {
-	HzCurrentCommunicationRate = Hz60InMicroseconds; //should be fine...?
+	//HzCurrentCommunicationRate = Hz60InMicroseconds; //should be fine...?
+	//inputReportMode = InputReportMode::StandardFullMode;
+	HzCurrentCommunicationRate = Hz15InMicroseconds;
+	inputReportMode = InputReportMode::Simple_HID_Mode;
 	connecting = true;
 
 	messageQueue.queueMessage(std::format("{} connecting...", printPrefix));

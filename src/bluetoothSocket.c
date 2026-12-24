@@ -28,6 +28,8 @@ struct L2capFileDescriptors acceptL2capSockets(int timeoutSeconds, int timeoutMi
 	const int interruptSocketPSM = 19;
 
 	struct L2capFileDescriptors l2capFDs;
+	l2capFDs.controlSocket = 0;
+	l2capFDs.interruptSocket = 0;
 
 	int controlSocketListener = socket(AF_BLUETOOTH, SOCK_SEQPACKET, BTPROTO_L2CAP);
 	int interruptSocketListener = socket(AF_BLUETOOTH, SOCK_SEQPACKET, BTPROTO_L2CAP);

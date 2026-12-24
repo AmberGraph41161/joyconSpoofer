@@ -1278,6 +1278,7 @@ int main(int argc, char** argv)
 					mvwprintw(mainWindow, ++printYCoord, 0, "isPairing: %s", controllerPtr->isPairing() ? "true " : "false");
 					mvwprintw(mainWindow, ++printYCoord, 0, "isPaired: %s", controllerPtr->isPaired() ? "true " : "false");
 					mvwprintw(mainWindow, ++printYCoord, 0, "isKeyboardEnabled: %s", controllerPtr->isKeyboardEnabled() ? "true " : "false");
+					mvwprintw(mainWindow, ++printYCoord, 0, "HzCurrentCommunicationRate: %ld", controllerPtr->getHzCurrentCommunicationRate().count());
 				}
 			}
 			wrefresh(mainWindow);

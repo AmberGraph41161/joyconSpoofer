@@ -131,6 +131,7 @@ public:
 	bool isPairing() const;
 	bool isPaired() const;
 
+	std::chrono::microseconds getHzCurrentCommunicationRate() const;
 	ControllerType getControllerType() const;
 	unsigned char getPlayerLightBitField() const;
 	ControllerButtonJoystickStates getControllerButtonJoystickStates() const;
